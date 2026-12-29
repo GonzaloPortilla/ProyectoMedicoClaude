@@ -182,6 +182,9 @@ async function analyzeDemoRecord(userId: string, patientId: string, recordId: st
       createdAt: when,
     },
   });
+  // Igual que en la app: el texto extraído entra en la búsqueda del registro.
+  const rec = await db.medicalRecord.findUniqueOrThrow({ where: { id: recordId }, select: { searchText: true } });
+  await db.medicalRecord.update({ where: { id: recordId }, data: { searchText: normalize(`${rec.searchText} ${text}`).slice(0, 8000) } });
   await db.medicalMeasurement.createMany({
     data: analysis.measurements.map((m) => ({
       patientId,
@@ -517,6 +520,8 @@ async function seedMartin(userId: string, sofiaId: string) {
       },
       analysis: "confirmed",
     },
+    // Categoría sensible: un médico sólo la ve (ni por el buscador ni por la IA) si el paciente la autoriza.
+    { title: "Consulta psicológica", date: "2025-09-12", category: "salud-mental", specialty: "Salud mental", professional: "Lic. Ana Torres", description: "Seguimiento por estrés laboral. Próximo control en 3 meses." },
     { title: "Consulta clínica", date: "2025-06-03", category: "clinica-medica", specialty: "Clínica médica", professional: "Dra. Sofía Ramos", description: "Chequeo general. Se solicita análisis de control." },
   ];
   const created = [];

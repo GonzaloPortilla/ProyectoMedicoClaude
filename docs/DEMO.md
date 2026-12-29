@@ -57,6 +57,17 @@ Usá **dos ventanas**: una normal (paciente) y otra de incógnito (médico). La 
 
 ---
 
+## 7. Preguntale a tu historial (Fase 7)
+
+24. Martín → **Preguntar**: tocá los ejemplos «¿Cuándo fue mi último análisis de sangre?» y «¿Cuáles fueron mis últimos valores de glucemia?». Cada respuesta muestra sus **fuentes** con *Ver estudio*.
+25. Preguntá «¿Tengo diabetes?»: no diagnostica, y ofrece los valores de glucemia registrados con sus documentos.
+26. Preguntá «¿Cuándo me vacuné contra la fiebre amarilla?»: «No encontré esa información en tu historial». No inventa.
+27. **Buscar**: «estudios 2025», «laboratorio octubre», «atorvastatina».
+28. **Preparar consulta** → Cardiología, últimos 2 años → **Generar resumen** → *Descargar PDF* / *Imprimir* / *Compartir*.
+29. **Comparar estudios**: dos análisis lado a lado, sólo con parámetros equivalentes y sin interpretar los cambios.
+30. Tocá la estrella en el electrocardiograma del **Historial**: aparece en **Destacados** y en el inicio.
+31. **Médico con permisos parciales**: autorizá de nuevo al Dr. Pérez sólo con Laboratorio, Cardiología y Medicación. Él entra a Martín → **Consultar historial** y pregunta «Mostrame los últimos análisis» (responde) y «¿Qué antecedentes de salud mental tiene Martín?» → «No encontré esa información entre los datos que el paciente compartió con vos.» (Martín tiene una consulta de salud mental, pero no está autorizada). Si Martín revoca el acceso, la siguiente pregunta del médico se rechaza.
+
 ## Extras (si hay tiempo)
 
 - **Administración**: `admin@demo.local` → *Médicos* → aprobá o rechazá a la Dra. Laura Gómez (el rechazo exige un motivo). El administrador **no** puede ver información médica.

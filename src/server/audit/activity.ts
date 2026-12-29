@@ -61,7 +61,7 @@ export async function listActivity(opts: { userId: string; patientId: string | n
         : opts.filter === "mine"
           ? { actorUserId: opts.userId }
           : opts.filter === "highlights"
-            ? { action: { notIn: ["LOGIN_SUCCEEDED", "LOGOUT", "SESSION_REVOKED", "EMAIL_VERIFIED", "LINK_CODE_CREATED"] } }
+            ? { action: { notIn: ["LOGIN_SUCCEEDED", "LOGOUT", "SESSION_REVOKED", "EMAIL_VERIFIED", "LINK_CODE_CREATED", "ASSISTANT_QUERIED", "FAVORITE_CHANGED", "RECORDS_COMPARED"] } }
             : {};
 
   const events = await db.auditEvent.findMany({
@@ -177,6 +177,35 @@ export async function listActivity(opts: { userId: string; patientId: string | n
       }
       case "MEASUREMENTS_VIEWED":
         text = self ? `Consultaste la evolución de resultados de ${patientName(e.subjectPatientId)}` : `${actor} consultó la evolución de tus resultados`;
+        break;
+      case "ASSISTANT_QUERIED": {
+        const isSearch = meta.kind === "search";
+        text = self
+          ? isSearch
+            ? `Buscaste en el historial de ${opts.patientId === e.subjectPatientId ? "tu cuenta" : patientName(e.subjectPatientId)}`
+            : opts.patientId === e.subjectPatientId
+              ? "Le hiciste una pregunta a tu historial"
+              : `Consultaste el historial de ${patientName(e.subjectPatientId)} con el asistente`
+          : isSearch
+            ? `${actor} buscó en tu historial`
+            : `${actor} consultó tu historial con el asistente`;
+        const n = typeof meta.resultCount === "number" ? meta.resultCount : 0;
+        detail = typeof meta.status === "string" && meta.status.startsWith("restricted")
+          ? "No se respondió: el asistente no diagnostica, no receta ni interpreta."
+          : meta.status === "not_found"
+            ? "No se encontró información."
+            : `${n === 1 ? "1 fuente" : `${n} fuentes`} consultadas${e.actorType === "DOCTOR" ? ", sólo dentro de lo autorizado" : ""}.`;
+        break;
+      }
+      case "CONSULTATION_SUMMARY_GENERATED":
+        text = meta.kind === "pdf" ? "Descargaste un resumen para consulta en PDF" : "Generaste un resumen para consulta";
+        detail = meta.categorySlug && meta.categorySlug !== "general" ? `Especialidad: ${catName(meta.categorySlug)}` : null;
+        break;
+      case "RECORDS_COMPARED":
+        text = "Comparaste dos estudios";
+        break;
+      case "FAVORITE_CHANGED":
+        text = meta.status === "on" ? `Marcaste como importante ${e.resourceType === "MEDICAL_RECORD" ? recordRef(e, meta) : "un evento de tu historial"}` : "Quitaste un elemento de tus destacados";
         break;
       case "ACCESS_REQUESTED":
         text = e.outcome === "SUCCESS" ? (self ? `Solicitaste acceso a ${patientName(e.subjectPatientId)}` : `${actor} solicitó acceso a tu información`) : "Intentaste vincular un paciente con un código inválido o vencido";

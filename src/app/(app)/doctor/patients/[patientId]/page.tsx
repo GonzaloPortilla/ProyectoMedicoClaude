@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Clock, EyeOff, FilePlus2, FlaskConical, LineChart, Paperclip } from "lucide-react";
+import { ChevronRight, Clock, EyeOff, FilePlus2, FlaskConical, LineChart, MessageCircleQuestion, Paperclip } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -79,6 +79,9 @@ export default async function DoctorPatientPage({ params }: { params: Promise<{ 
         title={fullName(overview.name)}
         action={
           <div className="flex flex-wrap gap-2">
+            <ButtonLink href={`/doctor/patients/${patientId}/ask`} variant="secondary">
+              <MessageCircleQuestion className="size-4" /> Consultar historial
+            </ButtonLink>
             {hasResults ? (
               <ButtonLink href={`/doctor/patients/${patientId}/evolution`} variant="secondary">
                 <LineChart className="size-4" /> Evolución

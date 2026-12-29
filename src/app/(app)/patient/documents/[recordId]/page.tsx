@@ -16,6 +16,8 @@ import { getReviewData } from "@/server/documents/review";
 import { analyzeRecordAction } from "@/features/documents/actions";
 import { MeasurementList } from "@/features/documents/components/measurement-list";
 import { loadConcepts } from "@/server/documents/concepts-store";
+import { favoriteIds } from "@/server/assistant/favorites";
+import { FavoriteButton } from "@/features/assistant/components/favorite-button";
 import { requirePatient } from "@/server/patient/context";
 import { signedFileUrl } from "@/server/files/urls";
 import { formatBytes } from "@/lib/text";
@@ -35,7 +37,7 @@ export default async function RecordDetailPage({
   // Filtra por el patientId de la sesión: el registro de otro paciente responde 404.
   const record = await getRecord(patientId, recordId);
   if (!record) notFound();
-  const [analysis, concepts] = await Promise.all([getReviewData(patientId, record.id), loadConcepts()]);
+  const [analysis, concepts, favorites] = await Promise.all([getReviewData(patientId, record.id), loadConcepts(), favoriteIds(patientId, "RECORD")]);
   const extraction = analysis?.extraction ?? null;
   const measurements = (analysis?.record.measurements ?? []).filter((m) => m.reviewStatus !== "DISCARDED");
   const pending = measurements.filter((m) => m.reviewStatus === "PENDING").length;
@@ -64,7 +66,12 @@ export default async function RecordDetailPage({
           </span>
         }
         title={record.title}
-        action={record.source === "PATIENT" && !record.report ? <DeleteRecordButton recordId={record.id} title={record.title} /> : undefined}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <FavoriteButton type="RECORD" id={record.id} on={favorites.has(record.id)} label={record.title} />
+            {record.source === "PATIENT" && !record.report ? <DeleteRecordButton recordId={record.id} title={record.title} /> : null}
+          </div>
+        }
       />
       {created === "1" ? (
         <Alert tone="success" className="mb-5">

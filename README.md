@@ -14,8 +14,8 @@
 
 ## Qué hace
 
-- **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué.
-- **Médico** (con matrícula verificada): solicita acceso con un código que le da el paciente, ve **sólo** lo autorizado mientras el acceso esté vigente y crea informes firmados que nunca se reemplazan en silencio.
+- **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, **le pregunta a su historial** en lenguaje natural (con fuentes verificables y sin diagnósticos), prepara **resúmenes para una consulta** (ver, imprimir, PDF, compartir), **compara estudios**, marca información **destacada**, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué.
+- **Médico** (con matrícula verificada): solicita acceso con un código que le da el paciente, ve **sólo** lo autorizado mientras el acceso esté vigente (también al consultar el historial con el asistente) y crea informes firmados que nunca se reemplazan en silencio.
 - **Administrador**: gestiona cuentas y verifica matrículas, **sin** acceso a información médica.
 
 ## Requisitos
@@ -105,6 +105,7 @@ Abrí http://localhost:3000. Si el puerto está ocupado (por ejemplo, por Postgr
 | `DOCUMENT_EXTRACTION` | No | `local` (por defecto) o `disabled`. Análisis automático de estudios. |
 | `OCR_PROVIDER` | No | `tesseract` (por defecto, OCR local en español, sin red) o `none`. |
 | `OCR_MAX_PAGES` | No | Páginas de un PDF escaneado que se leen con OCR (por defecto 3). |
+| `ASSISTANT_PROVIDER` | No | `local` (por defecto, sin servicios externos) o `anthropic` (redacta las respuestas con Claude; ver abajo). |
 
 ## Cuentas demo
 
@@ -112,7 +113,7 @@ Todas usan la contraseña de `SEED_DEMO_PASSWORD` (en `.env.example`: `Demo1234!
 
 | Rol | Nombre | Email | Situación inicial |
 | --- | --- | --- | --- |
-| Paciente | Martín Demo | `martin@demo.local` | Historia completa: alergias, medicación, antecedentes, vacunas, 11 estudios (análisis de laboratorio de 2023 a 2026 ya leídos y confirmados para **Evolución**, y un perfil lipídico **por revisar**). Ningún médico con acceso; un acceso anterior ya vencido. |
+| Paciente | Martín Demo | `martin@demo.local` | Historia completa: alergias, medicación, antecedentes, vacunas, 12 estudios (análisis de laboratorio de 2023 a 2026 ya leídos y confirmados para **Evolución**, y un perfil lipídico **por revisar**). Ningún médico con acceso; un acceso anterior ya vencido. |
 | Paciente | Carla Demo | `carla@demo.local` | Algunos estudios; ya autorizó al Dr. Pérez (Cardiología). |
 | Médico | Dr. Juan Pérez · Cardiología | `juan.perez@demo.local` | Verificado; atiende a Carla. |
 | Médica | Dra. Sofía Ramos · Clínica médica | `sofia.ramos@demo.local` | Verificada; tuvo acceso a Martín (vencido). |
@@ -131,13 +132,23 @@ El guion completo de demostración está en [docs/DEMO.md](docs/DEMO.md).
 
 `docs/samples/` trae tres estudios ficticios: un PDF con texto (`laboratorio_noviembre.pdf`), una foto (`laboratorio_foto.jpg`) y un PDF escaneado (`laboratorio_escaneado.pdf`). Se regeneran con `npm run demo:samples`.
 
+## Asistente con Claude (opcional)
+
+Por defecto, "Preguntale a tu historial" funciona **sin servicios externos**: el servidor busca en los datos autorizados y arma la respuesta con sus fuentes. Para que Claude redacte las respuestas:
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+```
+
+y en `.env`: `ASSISTANT_PROVIDER="anthropic"`. Se usa el modelo `claude-opus-5-6`, que requiere retención de datos de 30 días en la organización de Anthropic. Sólo viajan los datos ya filtrados por permisos y sin datos de identificación; las fuentes se validan en el servidor y, si algo falla, se responde igual sin el modelo. Los detalles están en [SECURITY.md](SECURITY.md).
+
 ## Tests
 
 ```bash
 npm test
 ```
 
-Ejecuta 220 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados y más.
+Ejecuta 279 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
 
 Otros controles:
 
@@ -200,4 +211,4 @@ En producción, configurá `APP_SECRET`, un proveedor de email, el storage S3 y 
 
 ## Stack
 
-Next.js 16 (App Router, Server Components, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL · Prisma 7 · Zod 4 · Argon2id · pdf.js (`unpdf`) · Tesseract.js (OCR local) · Vitest · Playwright (pruebas manuales end-to-end). Los detalles están en [ARCHITECTURE.md](ARCHITECTURE.md).
+Next.js 16 (App Router, Server Components, Server Actions) · React 19 · TypeScript · Tailwind CSS 4 · PostgreSQL · Prisma 7 · Zod 4 · Argon2id · pdf.js (`unpdf`) · Tesseract.js (OCR local) · Anthropic SDK (opcional) · Vitest · Playwright (pruebas manuales end-to-end). Los detalles están en [ARCHITECTURE.md](ARCHITECTURE.md).

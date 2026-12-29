@@ -54,4 +54,7 @@ globalLimiters.__limiters.mfa ??= new RateLimiter(5, 15 * 60 * 1000);
 // Acciones sensibles de la configuración (cambio de contraseña, MFA, exportación).
 globalLimiters.__limiters.sensitive ??= new RateLimiter(10, 15 * 60 * 1000);
 
-export const limiters = globalLimiters.__limiters as Record<"login" | "register" | "passwordReset" | "linkCode" | "loginIp" | "mfa" | "sensitive", RateLimiter>;
+// Preguntas al asistente y resúmenes por usuario (evita abuso y costos si se usa un modelo externo).
+globalLimiters.__limiters.assistant ??= new RateLimiter(40, 10 * 60 * 1000);
+
+export const limiters = globalLimiters.__limiters as Record<"login" | "register" | "passwordReset" | "linkCode" | "loginIp" | "mfa" | "sensitive" | "assistant", RateLimiter>;

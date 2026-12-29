@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BadgeCheck, CalendarClock, Settings, FileText, HeartPulse, House, LayoutDashboard, LineChart, Search, Siren, Stethoscope, UserRound, UserRoundCheck, Users } from "lucide-react";
+import { Activity, BadgeCheck, CalendarClock, Settings, FileText, ClipboardList, Columns2, HeartPulse, House, LayoutDashboard, LineChart, MessageCircleQuestion, Star, Search, Siren, Stethoscope, UserRound, UserRoundCheck, Users } from "lucide-react";
 import type { NavIcon, NavItem, NavSection } from "@/components/shell/nav-config";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +22,10 @@ export const NAV_ICONS: Record<NavIcon, typeof House> = {
   activity: Activity,
   settings: Settings,
   evolution: LineChart,
+  ask: MessageCircleQuestion,
+  summary: ClipboardList,
+  compare: Columns2,
+  highlights: Star,
 };
 
 export function useIsActive() {

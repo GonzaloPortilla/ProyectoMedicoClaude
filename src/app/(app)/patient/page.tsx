@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ChevronRight, Droplet, FileText, HeartPulse, Inbox, Pill, Plus, ShieldAlert, Share2, Siren, Sparkles, UserRoundCheck } from "lucide-react";
+import { ArrowRight, ChevronRight, Droplet, FileText, HeartPulse, Inbox, Pill, Plus, MessageCircleQuestion, ShieldAlert, Share2, Siren, Sparkles, Star, UserRoundCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { sweepExpiredGrants } from "@/server/access/expiry";
 import { getHealthOverview } from "@/server/medical/health";
 import { listRecords } from "@/server/medical/records";
 import { db } from "@/server/db";
+import { listHighlights } from "@/server/assistant/favorites";
 import { requirePatient } from "@/server/patient/context";
 import { formatDate, greeting, joinUnique } from "@/lib/utils";
 
@@ -49,7 +50,7 @@ function Stat({ icon: Icon, label, children }: { icon: typeof Droplet; label: st
 export default async function PatientDashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, patientId } = await requirePatient();
   await sweepExpiredGrants();
-  const [profile, { welcome }, health, records, grants, pending, activity, toReview] = await Promise.all([
+  const [profile, { welcome }, health, records, grants, pending, activity, toReview, highlights] = await Promise.all([
     getOwnPatientProfile(user.id),
     searchParams,
     getHealthOverview(patientId),
@@ -58,6 +59,7 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
     listPendingRequestsForPatient(patientId),
     listActivity({ userId: user.id, patientId, filter: "highlights", take: 4 }),
     db.documentExtraction.findMany({ where: { patientId, status: "READY_FOR_REVIEW" }, orderBy: { createdAt: "desc" }, take: 5, select: { recordId: true } }),
+    listHighlights(patientId, 4),
   ]);
   const completion = profileCompletion(profile);
   const activeConditions = health.conditions.filter((c) => c.status === "ACTIVE");
@@ -166,6 +168,39 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
               </Stat>
             </Card>
           </section>
+
+          <Link href="/patient/ask" className="group flex items-center gap-4 rounded-2xl border border-brand-100 bg-gradient-to-r from-brand-50/80 to-surface p-4 shadow-card transition-shadow hover:shadow-raised sm:p-5">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-surface text-brand-600 ring-1 ring-brand-100">
+              <MessageCircleQuestion className="size-5" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-semibold text-ink">Preguntale a tu historial</span>
+              <span className="block text-sm text-ink-soft">«¿Cuándo fue mi último análisis de sangre?» Respuestas con datos de tu cuenta y sus fuentes.</span>
+            </span>
+            <ChevronRight className="size-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </Link>
+
+          {highlights.length ? (
+            <section>
+              <SectionTitle title="Información destacada" href="/patient/highlights" />
+              <Card className="overflow-hidden">
+                <ul className="divide-y divide-line">
+                  {highlights.map((h) => (
+                    <li key={h.key}>
+                      <Link href={h.href} className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-canvas/60">
+                        <CategoryIcon slug={h.categorySlug} />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-medium text-ink">{h.title}</p>
+                          <p className="truncate text-[13px] text-muted">{[h.subtitle, h.date ? formatDate(h.date) : null].filter(Boolean).join(" · ")}</p>
+                        </div>
+                        <Star className="size-4 shrink-0 fill-amber-400 text-amber-500" aria-label="Destacado" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </section>
+          ) : null}
 
           <section>
             <SectionTitle title="Últimos estudios" href="/patient/documents" />

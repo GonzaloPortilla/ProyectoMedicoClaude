@@ -4,6 +4,8 @@ import { CalendarClock, ExternalLink, FlaskConical, Paperclip, Plus, ScanText, S
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { signedFileUrl } from "@/server/files/urls";
+import { favoriteIds } from "@/server/assistant/favorites";
+import { FavoriteButton } from "@/features/assistant/components/favorite-button";
 import { PageHeader } from "@/components/page-header";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -36,7 +38,15 @@ const selectCls =
 export default async function HistoryPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, patientId } = await requirePatient();
   const filters = timelineFiltersSchema.parse(await searchParams);
-  const [items, options] = await Promise.all([getTimeline(patientId, filters), getTimelineFilterOptions(patientId)]);
+  const [items, options, favRecords, favSurgeries, favHosp, favVacc] = await Promise.all([
+    getTimeline(patientId, filters),
+    getTimelineFilterOptions(patientId),
+    favoriteIds(patientId, "RECORD"),
+    favoriteIds(patientId, "SURGERY"),
+    favoriteIds(patientId, "HOSPITALIZATION"),
+    favoriteIds(patientId, "VACCINATION"),
+  ]);
+  const FAV_TYPE = { record: ["RECORD", favRecords], surgery: ["SURGERY", favSurgeries], hospitalization: ["HOSPITALIZATION", favHosp], vaccination: ["VACCINATION", favVacc] } as const;
   const hasFilters = !!(filters.year || filters.category || filters.specialty || filters.institution);
   const groups = groupByYear(items);
 
@@ -153,7 +163,14 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
                         <CategoryIcon slug={item.categorySlug} className="size-[38px] bg-surface sm:size-[46px]" />
                       </span>
                       <div className={`relative rounded-2xl border border-line bg-surface p-4 shadow-card ${item.href ? "transition-shadow hover:shadow-raised" : ""}`}>
-                        <p className="text-xs font-semibold tracking-wide text-muted uppercase">{cardDate(item.date)}</p>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-xs font-semibold tracking-wide text-muted uppercase">{cardDate(item.date)}</p>
+                          {(() => {
+                            const [type, set] = FAV_TYPE[item.kind];
+                            const id = item.key.slice(item.key.indexOf(":") + 1);
+                            return <FavoriteButton type={type} id={id} on={set.has(id)} label={item.title} compact />;
+                          })()}
+                        </div>
                         <p className="mt-0.5 font-medium break-words text-ink">
                           {item.href ? (
                             // Enlace "estirado": toda la tarjeta abre el detalle; los botones quedan por encima.

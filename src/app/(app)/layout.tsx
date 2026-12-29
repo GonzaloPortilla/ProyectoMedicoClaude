@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         Saltar al contenido
       </a>
       {/* Sidebar (desktop) */}
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-canvas px-3 py-5 lg:flex">
+      <aside className="sticky top-0 hidden h-dvh print:hidden flex-col border-r border-line bg-canvas px-3 py-5 lg:flex">
         <div className="px-3 pb-6">
           <Logo href="/dashboard" />
         </div>
@@ -33,18 +33,20 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </aside>
 
       {/* Header (mobile) */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-line/70 bg-canvas/85 px-4 py-3 backdrop-blur-xl lg:hidden">
+      <header className="sticky top-0 z-20 flex print:hidden items-center justify-between border-b border-line/70 bg-canvas/85 px-4 py-3 backdrop-blur-xl lg:hidden">
         <Logo href="/dashboard" />
         <Link href="/settings" aria-label="Configuración de la cuenta" className="rounded-full">
           <Avatar user={user} className="size-9 text-xs" />
         </Link>
       </header>
 
-      <main id="contenido" tabIndex={-1} className="min-w-0 px-4 pt-6 pb-28 outline-none sm:px-6 lg:px-12 lg:py-12">
+      <main id="contenido" tabIndex={-1} className="min-w-0 px-4 pt-6 pb-28 outline-none sm:px-6 lg:px-12 lg:py-12 print:p-0">
         <div className="mx-auto w-full max-w-5xl">{children}</div>
       </main>
 
-      <MobileTabBar sections={sections} userName={fullName(user)} userLabel={sortRoles(user.roles).map((r) => ROLE_LABELS[r]).join(" · ")} />
+      <div className="print:hidden">
+        <MobileTabBar sections={sections} userName={fullName(user)} userLabel={sortRoles(user.roles).map((r) => ROLE_LABELS[r]).join(" · ")} />
+      </div>
     </div>
   );
 }

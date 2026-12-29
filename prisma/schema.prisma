@@ -148,6 +148,7 @@ model PatientProfile {
   files             MedicalFile[]
   extractions       DocumentExtraction[]
   measurements      MedicalMeasurement[]
+  favorites         Favorite[]
 
   // Acceso médico (Fase 3)
   linkCodes      PatientLinkCode[]
@@ -772,6 +773,11 @@ enum AuditAction {
   DOCUMENT_REVIEWED
   MEASUREMENTS_REVIEWED
   MEASUREMENTS_VIEWED
+  // Buscador, asistente y resúmenes (Fase 7)
+  ASSISTANT_QUERIED
+  CONSULTATION_SUMMARY_GENERATED
+  RECORDS_COMPARED
+  FAVORITE_CHANGED
   // Administración
   DOCTOR_VERIFICATION_DECIDED
 }
@@ -1000,4 +1006,31 @@ model MedicalMeasurement {
   @@index([patientId, reviewStatus])
   @@index([recordId])
   @@map("medical_measurements")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FASE 7 — Información destacada (favoritos del paciente)
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum FavoriteTarget {
+  /// Estudio, documento o informe (MedicalRecord).
+  RECORD
+  SURGERY
+  HOSPITALIZATION
+  VACCINATION
+}
+
+/// Algo que el paciente marcó como importante. Es privado del paciente (los médicos no lo ven).
+model Favorite {
+  id         String         @id @default(cuid())
+  patientId  String
+  targetType FavoriteTarget
+  targetId   String
+  createdAt  DateTime       @default(now())
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, targetType, targetId])
+  @@index([patientId, createdAt])
+  @@map("favorites")
 }

@@ -1,6 +1,6 @@
 # Roadmap
 
-## Implementado (fases 1 a 6) ✅
+## Implementado (fases 1 a 7) ✅
 
 | Fase | Contenido |
 | --- | --- |
@@ -10,6 +10,7 @@
 | 4 | Seguridad, auditoría y privacidad: audit log inmutable y encadenado, "Actividad de mi cuenta", MFA TOTP, verificación de email, protección contra fuerza bruta, enlaces temporales, CSP, exportación de datos, modelo de amenazas |
 | 5 | UX final, diseño, responsive, estados vacíos y de error, confirmaciones, accesibilidad, datos y guion de demostración, documentación |
 | 6 | Procesamiento de estudios: extracción de texto (PDF y OCR local), propuesta de metadatos, extracción de resultados de laboratorio, revisión obligatoria, mediciones con procedencia, normalización de conceptos, sección Evolución, detección de duplicados |
+| 7 | Buscador unificado en lenguaje natural, "Preguntale a tu historial" con fuentes y sin diagnósticos (local o con Claude, siempre dentro de los permisos), resumen para consulta (ver, imprimir, PDF, compartir), comparar estudios, información destacada |
 
 ## Funcionalidades FUTURAS
 
@@ -17,7 +18,8 @@
 > (El OCR, la extracción de valores de laboratorio y los gráficos de evolución pasaron a la Fase 6.)
 
 ### Inteligencia sobre la información
-- **IA para búsqueda del historial**: preguntas en lenguaje natural ("¿cuándo fue mi último control de colesterol?"), con respuestas que citan los documentos.
+- **Búsqueda semántica** (embeddings) para preguntas formuladas con palabras que no figuran en los documentos; hoy la búsqueda usa términos, sinónimos y filtros.
+- **Compartir un resumen con un médico autorizado** dentro de la app (hoy se comparte como texto o PDF).
 - **Más tipos de datos longitudinales**: peso, presión arterial y otros signos vitales cargados en el tiempo (hoy Evolución muestra resultados de laboratorio).
 - **Mapeo a LOINC / SNOMED CT**: completar los códigos del catálogo `measurement_concepts` (la estructura ya está preparada) y conversión entre unidades (mg/dL ↔ mmol/L).
 - **Proveedor de OCR en la nube** como alternativa (implementando `DocumentExtractionService`), para documentos de baja calidad o manuscritos.

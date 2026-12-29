@@ -62,6 +62,16 @@ src/
       review.ts            revisión del paciente (datos del estudio, confirmar / descartar / corregir resultados)
       measurements.ts      lecturas de Evolución (paciente y médico, con filtro de permisos)
       duplicates.ts        mismo archivo (hash) y posibles duplicados (fecha, institución, título)
+    assistant/             Fase 7: buscador unificado, "Preguntale a tu historial", resúmenes, comparación, destacados
+      corpus.ts            ÚNICA puerta de lectura: datos del paciente filtrados por permisos (paciente / médico)
+      query.ts             interpretación de consultas en lenguaje natural (fechas, "último", sinónimos, tipos)
+      search-engine.ts     búsqueda determinística sobre el corpus autorizado
+      guardrails.ts        límites: no diagnosticar, no recetar, no dosis, no síntomas, no suspender medicación
+      compose.ts           redacción determinística con fuentes (proveedor por defecto y respaldo)
+      model-claude.ts      redacción opcional con Claude (contexto mínimo, referencias opacas, salida estructurada)
+      assistant.ts         orquestación: revalida el acceso, restringe, busca, redacta, valida fuentes, audita
+      summary.ts / summary-pdf.ts   "Preparar consulta" y su PDF
+      compare.ts / favorites.ts      comparar estudios, información destacada
     privacy/               exportación de datos
     patient/, doctor/      contexto de paciente / médico para páginas y acciones
   components/              UI compartida (botones, campos, tarjetas, diálogos, estados vacíos, navegación)
@@ -119,6 +129,36 @@ Decisiones:
 - **Sin interpretación clínica.** Sólo se indica "Fuera del rango informado por el laboratorio" comparando con la referencia impresa.
 - **Mismos permisos.** Las mediciones heredan la categoría de su registro; las consultas del médico filtran por categorías con `VIEW` en la base de datos.
 - **Segundo plano sin colas.** El análisis corre con `after()` en el mismo proceso; un análisis interrumpido se puede reintentar (y uno "colgado" se retoma pasados 10 minutos).
+
+## Asistente sobre el historial (Fase 7)
+
+```
+Pregunta ─▶ guardrails (diagnóstico, receta, dosis, síntomas, suspender) ─▶ respuesta fija + datos relacionados
+    │
+    ▼
+freshScope(): paciente = sus datos · médico = acceso RE-LEÍDO de la base (revocado/vencido → nada)
+    │
+    ▼
+loadCorpus(scope): consulta SÓLO categorías/secciones autorizadas · mediciones sólo confirmadas
+    │
+    ▼
+parseQuery + searchCorpus  ─▶  sin resultados → "No encontré esa información…"
+    │
+    ▼
+composeAnswer (determinístico)  ─┐
+Claude (opcional) con ≤25 datos ─┴▶ validación: refs enviadas, sin lenguaje clínico ─▶ respuesta + fuentes
+    │
+    ▼
+audit(ASSISTANT_QUERIED): tipo, estado, cantidad de fuentes, proveedor (nunca el texto)
+```
+
+Decisiones:
+
+- **El permiso se aplica antes que todo lo demás.** El buscador, el asistente, el resumen y la comparación leen únicamente del corpus del alcance; para un médico, el corpus nunca contiene categorías o secciones no autorizadas, así que ni la búsqueda ni el modelo pueden verlas.
+- **Funciona sin IA externa.** La interpretación de consultas y la redacción son determinísticas; Claude es un proveedor opcional que sólo mejora la redacción.
+- **Nada sin fuente.** Cada respuesta lleva las fuentes que la sostienen; las referencias que devuelve el modelo se validan contra lo enviado, y sin fuentes válidas se usa la respuesta determinística.
+- **No es un médico.** Las preguntas restringidas se cortan antes de buscar y nunca llegan al modelo; la salida del modelo también se revisa.
+- **Resúmenes y comparación determinísticos.** Seleccionan y ordenan datos existentes (sin modelo de lenguaje) y nunca interpretan.
 
 ## Autenticación y sesiones
 

@@ -1,6 +1,6 @@
 import type { Role } from "@/generated/prisma/enums";
 
-export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution";
+export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution" | "ask" | "summary" | "compare" | "highlights";
 /** `primary`: aparece en la barra inferior del celular (máx. 4); el resto va en "Más". */
 export type NavItem = { href: string; label: string; icon: NavIcon; exact?: boolean; exclude?: string[]; primary?: boolean };
 /** `role` ausente = sección visible para cualquier usuario autenticado. */
@@ -18,9 +18,20 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/patient/documents", label: "Estudios", icon: "documents", primary: true },
       { href: "/patient/history", label: "Historial", icon: "history" },
       { href: "/patient/evolution", label: "Evolución", icon: "evolution" },
+      { href: "/patient/ask", label: "Preguntar", icon: "ask" },
       { href: "/patient/doctors", label: "Mis médicos", icon: "doctors", primary: true },
       { href: "/patient/emergency", label: "Emergencia", icon: "emergency" },
       { href: "/patient/search", label: "Buscar", icon: "search" },
+    ],
+  },
+  {
+    role: "PATIENT",
+    key: "patient-tools",
+    title: "Herramientas",
+    items: [
+      { href: "/patient/summary", label: "Preparar consulta", icon: "summary" },
+      { href: "/patient/compare", label: "Comparar estudios", icon: "compare" },
+      { href: "/patient/highlights", label: "Destacados", icon: "highlights" },
     ],
   },
   {

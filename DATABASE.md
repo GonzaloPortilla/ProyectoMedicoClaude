@@ -105,6 +105,14 @@ Un grant es **vigente** si `status = ACTIVE`, `revokedAt IS NULL`, `expiresAt` e
 
 Una medición pertenece a un **registro**: su categoría define quién puede verla. Un médico recibe sólo mediciones `CONFIRMED` de registros de categorías con permiso `VIEW`.
 
+### Información destacada (Fase 7)
+
+| Modelo | Propósito | Campos clave |
+| --- | --- | --- |
+| `Favorite` | Elementos que el paciente marcó como importantes (privados del paciente) | `patientId`, `targetType` (`RECORD` / `SURGERY` / `HOSPITALIZATION` / `VACCINATION`), `targetId`; único por paciente + elemento |
+
+`targetId` es polimórfico (sin clave foránea): triggers `*_favorites_cleanup` borran la marca cuando se elimina el registro o el evento.
+
 ### Auditoría
 
 `AuditEvent`: `seq` (orden total), `action`, `outcome`, `actorType`, `actorUserId`, `subjectPatientId`, `resourceType`, `resourceId`, `grantId`, `ip` (anonimizada), `userAgent`, `metadata` (JSON de lista blanca), `prevHash` y `hash`.
@@ -129,6 +137,7 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 | `…_immutability_allow_set_null` | Ajuste de los triggers para permitir `ON DELETE SET NULL` |
 | `…_security_audit` | Auditoría encadenada e inmutable (migra el registro de la Fase 3), MFA, verificación de email, sesiones por inactividad |
 | `…_verify_existing_accounts` | Marca como verificadas las cuentas creadas antes de exigir verificación |
+| `…_assistant_favorites` | Favoritos, triggers de limpieza y acciones de auditoría del asistente (`ASSISTANT_QUERIED`, `CONSULTATION_SUMMARY_GENERATED`, `RECORDS_COMPARED`, `FAVORITE_CHANGED`) |
 | `…_document_processing` | Extracciones, catálogo de conceptos (con datos iniciales), mediciones, hash original de archivos, triggers de inmutabilidad e integridad, nuevas acciones de auditoría |
 
 Para crear una migración nueva durante el desarrollo:
