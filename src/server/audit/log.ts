@@ -53,6 +53,7 @@ const ALLOWED_METADATA_KEYS = new Set([
   "mimeType",
   "role",
   "migratedFrom",
+  "linkId",
   // Fase 6: sólo conteos y estados, nunca valores ni nombres de resultados.
   "resultCount",
   "status",

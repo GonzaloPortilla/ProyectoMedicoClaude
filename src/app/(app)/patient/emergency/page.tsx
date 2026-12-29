@@ -9,6 +9,9 @@ import { BLOOD_TYPE_LABELS, SEVERITY_LABELS } from "@/features/health/config";
 import { getHealthOverview } from "@/server/medical/health";
 import { requirePatient } from "@/server/patient/context";
 import { fullName } from "@/lib/utils";
+import { EmergencyQrCard } from "@/features/sharing/components/emergency-qr-card";
+import { getEmergencyQr } from "@/server/sharing/emergency";
+import { qrDataUrl } from "@/server/sharing/qr";
 
 export const metadata: Metadata = { title: "Información de emergencia" };
 
@@ -25,11 +28,13 @@ function Section({ icon: Icon, title, children }: { icon: typeof Droplet; title:
 
 const none = <span className="text-muted">Sin datos cargados</span>;
 
-export default async function EmergencyPage() {
+export default async function EmergencyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { user, patientId } = await requirePatient();
-  const h = await getHealthOverview(patientId);
+  const [h, qrState, { qr: qrNotice }] = await Promise.all([getHealthOverview(patientId), getEmergencyQr(patientId), searchParams]);
+  const qrImage = qrState.url ? await qrDataUrl(qrState.url) : null;
   const e = h.emergency;
   const settings = {
+    showIdentity: e?.showIdentity ?? true,
     showBloodType: e?.showBloodType ?? true,
     showAllergies: e?.showAllergies ?? true,
     showConditions: e?.showConditions ?? true,
@@ -44,9 +49,15 @@ export default async function EmergencyPage() {
     <>
       <PageHeader title="Información de emergencia" description="Elegí qué datos vitales conviene tener a mano ante una urgencia." />
 
-      <Alert tone="info" className="mb-6">
-        Por ahora esta ficha es privada y sólo la ves vos. Más adelante vas a poder compartirla de forma segura (por ejemplo, con un código QR).
-      </Alert>
+      {qrNotice === "enable" ? <Alert tone="success" className="mb-6">QR de emergencia activado.</Alert> : null}
+      {qrNotice === "regenerate" ? <Alert tone="success" className="mb-6">Generaste un QR nuevo. El anterior ya no funciona.</Alert> : null}
+      {qrNotice === "disable" ? <Alert tone="success" className="mb-6">QR desactivado. Nadie puede ver tu ficha con él.</Alert> : null}
+      {qrNotice === "confirm" ? <Alert tone="error" className="mb-6">Para activar el QR tenés que confirmar el aviso.</Alert> : null}
+      {!qrState.enabled ? (
+        <Alert tone="info" className="mb-6">
+          Esta ficha es privada: sólo la ves vos. Si querés, podés activar un QR de emergencia (más abajo).
+        </Alert>
+      ) : null}
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <Card>
@@ -63,7 +74,7 @@ export default async function EmergencyPage() {
               <Siren className="size-5" />
               <div className="min-w-0">
                 <p className="text-xs font-medium tracking-wide text-white/80 uppercase">Ficha de emergencia</p>
-                <p className="truncate font-semibold">{fullName(user)}</p>
+                <p className="truncate font-semibold">{settings.showIdentity ? fullName(user) : "Titular no identificado"}</p>
               </div>
             </div>
             <CardBody className="divide-y divide-line">
@@ -142,6 +153,10 @@ export default async function EmergencyPage() {
             .
           </p>
         </div>
+      </div>
+
+      <div className="mt-5">
+        <EmergencyQrCard enabled={qrState.enabled} url={qrState.url} qr={qrImage} />
       </div>
     </>
   );

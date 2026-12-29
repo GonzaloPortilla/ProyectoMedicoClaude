@@ -11,7 +11,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 
 type Category = { slug: string; name: string };
 
-function CheckRow({ name, value, label, hint, defaultChecked, badge }: { name: string; value: string; label: string; hint?: string; defaultChecked?: boolean; badge?: string }) {
+export function CheckRow({ name, value, label, hint, defaultChecked, badge }: { name: string; value: string; label: string; hint?: string; defaultChecked?: boolean; badge?: string }) {
   return (
     <label className="flex cursor-pointer items-start gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-canvas/70 has-[:checked]:bg-brand-50/60">
       <input type="checkbox" name={name} value={value} defaultChecked={defaultChecked} className="mt-0.5 size-4 shrink-0 accent-brand-600" />

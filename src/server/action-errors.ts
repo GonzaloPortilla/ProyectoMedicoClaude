@@ -10,14 +10,14 @@ export const UNEXPECTED_ERROR = "No pudimos completar la operación. Revisá tu 
  * Las redirecciones y notFound() de Next se relanzan normalmente.
  * El error se registra sin datos del formulario.
  */
-export function withFormErrors<A extends unknown[]>(name: string, fn: (...args: A) => Promise<FormState>) {
-  return async (...args: A): Promise<FormState> => {
+export function withFormErrors<A extends unknown[], S extends FormState = FormState>(name: string, fn: (...args: A) => Promise<S>) {
+  return async (...args: A): Promise<S> => {
     try {
       return await fn(...args);
     } catch (error) {
       unstable_rethrow(error);
       console.error(`[action:${name}] Error inesperado`, error instanceof Error ? error.message : "error");
-      return { status: "error", message: UNEXPECTED_ERROR };
+      return { status: "error", message: UNEXPECTED_ERROR } as S;
     }
   };
 }

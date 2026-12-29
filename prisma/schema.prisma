@@ -79,6 +79,7 @@ model User {
   createdRecords        MedicalRecord[]      @relation("RecordCreatedBy")
   uploadedFiles         MedicalFile[]        @relation("FileUploadedBy")
   reviewedExtractions   DocumentExtraction[] @relation("ExtractionReviewedBy")
+  createdShareLinks     ShareLink[]          @relation("ShareLinkCreatedBy")
   confirmedMeasurements MedicalMeasurement[] @relation("MeasurementConfirmedBy")
   verifiedMeasurements  MedicalMeasurement[] @relation("MeasurementVerifiedBy")
   createdAllergies      Allergy[]            @relation("AllergyCreatedBy")
@@ -149,6 +150,7 @@ model PatientProfile {
   extractions       DocumentExtraction[]
   measurements      MedicalMeasurement[]
   favorites         Favorite[]
+  shareLinks        ShareLink[]
 
   // Acceso médico (Fase 3)
   linkCodes      PatientLinkCode[]
@@ -329,16 +331,26 @@ model HealthProfile {
 
 /// Qué información el paciente elige mostrar en su ficha de emergencia.
 model EmergencyProfile {
-  id                    String   @id @default(cuid())
-  patientId             String   @unique
-  showBloodType         Boolean  @default(true)
-  showAllergies         Boolean  @default(true)
-  showConditions        Boolean  @default(true)
-  showMedications       Boolean  @default(true)
-  showEmergencyContacts Boolean  @default(true)
+  id                    String    @id @default(cuid())
+  patientId             String    @unique
+  showBloodType         Boolean   @default(true)
+  showAllergies         Boolean   @default(true)
+  showConditions        Boolean   @default(true)
+  showMedications       Boolean   @default(true)
+  showEmergencyContacts Boolean   @default(true)
+  /// Fase 8: nombre y edad en la ficha.
+  showIdentity          Boolean   @default(true)
   additionalNotes       String?
-  updatedAt             DateTime @updatedAt
-  createdAt             DateTime @default(now())
+  /// QR público de emergencia: OPCIONAL, nunca se activa automáticamente.
+  qrEnabled             Boolean   @default(false)
+  /// SHA-256 del token del QR (para buscarlo) y el token cifrado (para volver a mostrar el QR al paciente).
+  qrTokenHash           String?   @unique
+  qrTokenEnc            String?
+  qrEnabledAt           DateTime?
+  /// Se incrementa al regenerar: los QR anteriores dejan de funcionar.
+  qrVersion             Int       @default(0)
+  updatedAt             DateTime  @updatedAt
+  createdAt             DateTime  @default(now())
 
   patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
@@ -778,6 +790,14 @@ enum AuditAction {
   CONSULTATION_SUMMARY_GENERATED
   RECORDS_COMPARED
   FAVORITE_CHANGED
+  // Enlaces para profesionales externos y emergencia (Fase 8)
+  SHARE_LINK_CREATED
+  SHARE_LINK_OPENED
+  SHARE_LINK_PIN_FAILED
+  SHARE_LINK_LOCKED
+  SHARE_LINK_REVOKED
+  EMERGENCY_QR_CHANGED
+  EMERGENCY_PROFILE_VIEWED
   // Administración
   DOCTOR_VERIFICATION_DECIDED
 }
@@ -794,6 +814,8 @@ enum AuditActorType {
   ADMIN
   SYSTEM
   ANONYMOUS
+  /// Profesional externo sin cuenta que entra con un enlace compartido (Fase 8).
+  GUEST
 }
 
 /// Registro de auditoría APPEND-ONLY y encadenado.
@@ -1033,4 +1055,55 @@ model Favorite {
   @@unique([patientId, targetType, targetId])
   @@index([patientId, createdAt])
   @@map("favorites")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FASE 8 — Compartir con profesionales externos (sin cuenta)
+//
+// Alternativa al código de vinculación: el paciente genera un enlace temporal, granular,
+// revocable y auditado. El enlace lleva un token aleatorio de 256 bits; en la base sólo
+// queda su SHA-256 (para buscarlo) y una copia cifrada (para que el paciente vuelva a ver
+// el enlace o el QR mientras esté vigente). Nunca se usan ids predecibles en la URL.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ShareLink {
+  id             String    @id @default(cuid())
+  patientId      String
+  createdById    String?
+  /// Referencia opcional del paciente ("Turno cardiología 18/11").
+  label          String?
+  tokenHash      String    @unique
+  tokenEnc       String
+  /// PIN opcional (Argon2id). Con PIN, el invitado debe ingresarlo antes de ver datos.
+  pinHash        String?
+  pinFailedCount Int       @default(0)
+  pinTotalFails  Int       @default(0)
+  pinLockedUntil DateTime?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  /// "patient" o "pin_attempts" (revocado automáticamente por intentos de PIN).
+  revokedReason  String?
+  openCount      Int       @default(0)
+  lastOpenedAt   DateTime?
+  createdAt      DateTime  @default(now())
+
+  patient   PatientProfile      @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdBy User?               @relation("ShareLinkCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  resources ShareLinkResource[]
+
+  @@index([patientId, createdAt])
+  @@map("share_links")
+}
+
+/// Qué se comparte: sección de Mi salud o categoría de estudios (sólo lectura).
+model ShareLinkResource {
+  id           String             @id @default(cuid())
+  linkId       String
+  resourceType AccessResourceType
+  resourceKey  String
+
+  link ShareLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@unique([linkId, resourceType, resourceKey])
+  @@map("share_link_resources")
 }

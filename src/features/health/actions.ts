@@ -73,7 +73,7 @@ export const saveVitalsAction = withFormErrors("saveVitalsAction", async (_prev:
 export const saveEmergencySettingsAction = withFormErrors("saveEmergencySettingsAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
   const ctx = await authorizePatient();
   if (!ctx) return FORBIDDEN;
-  const keys = ["showBloodType", "showAllergies", "showConditions", "showMedications", "showEmergencyContacts", "additionalNotes"] as const;
+  const keys = ["showIdentity", "showBloodType", "showAllergies", "showConditions", "showMedications", "showEmergencyContacts", "additionalNotes"] as const;
   const parsed = emergencySettingsSchema.safeParse(Object.fromEntries(keys.map((k) => [k, formData.get(k) ?? undefined])));
   if (!parsed.success) return { status: "error", fieldErrors: zodFieldErrors(parsed.error) };
   await db.emergencyProfile.upsert({ where: { patientId: ctx.patientId }, create: { patientId: ctx.patientId, ...parsed.data }, update: parsed.data });

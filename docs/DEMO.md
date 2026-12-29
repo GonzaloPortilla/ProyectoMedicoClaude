@@ -68,6 +68,14 @@ Usá **dos ventanas**: una normal (paciente) y otra de incógnito (médico). La 
 30. Tocá la estrella en el electrocardiograma del **Historial**: aparece en **Destacados** y en el inicio.
 31. **Médico con permisos parciales**: autorizá de nuevo al Dr. Pérez sólo con Laboratorio, Cardiología y Medicación. Él entra a Martín → **Consultar historial** y pregunta «Mostrame los últimos análisis» (responde) y «¿Qué antecedentes de salud mental tiene Martín?» → «No encontré esa información entre los datos que el paciente compartió con vos.» (Martín tiene una consulta de salud mental, pero no está autorizada). Si Martín revoca el acceso, la siguiente pregunta del médico se rechaza.
 
+## 8. Un médico que no usa Vitalia (Fase 8)
+
+32. Martín → **Mis médicos** → **Compartir con un profesional**. Marcá Laboratorio, Cardiología y Medicación (Salud mental viene desmarcada), duración **1 hora**, **Elegir mi PIN** (por ejemplo `482917`) → **Crear acceso temporal**. Aparecen el enlace, el QR y el PIN.
+33. Abrí el enlace en otra ventana **sin iniciar sesión**: «Información compartida por Martín Demo», con el vencimiento. Ingresá un PIN incorrecto y después el correcto.
+34. Mostrá que sólo se ven medicación, laboratorio y cardiología, sin menú de la app. Abrí un estudio y su documento.
+35. Martín → **Accesos compartidos** → *Enlace y QR*: la actividad muestra la apertura, el estudio visto y el documento abierto. **Revocar** → en la otra ventana, recargá: «El paciente revocó este acceso», y el documento deja de abrirse.
+36. **Emergencia**: elegí qué mostrar, confirmá el aviso y **Activá el QR**. Abrí su enlace sin sesión: sólo la ficha (nunca estudios ni documentos). **Regenerá** el QR: el anterior deja de funcionar.
+
 ## Extras (si hay tiempo)
 
 - **Administración**: `admin@demo.local` → *Médicos* → aprobá o rechazá a la Dra. Laura Gómez (el rechazo exige un motivo). El administrador **no** puede ver información médica.

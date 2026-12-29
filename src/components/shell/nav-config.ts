@@ -1,6 +1,6 @@
 import type { Role } from "@/generated/prisma/enums";
 
-export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution" | "ask" | "summary" | "compare" | "highlights";
+export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution" | "ask" | "summary" | "compare" | "highlights" | "share";
 /** `primary`: aparece en la barra inferior del celular (máx. 4); el resto va en "Más". */
 export type NavItem = { href: string; label: string; icon: NavIcon; exact?: boolean; exclude?: string[]; primary?: boolean };
 /** `role` ausente = sección visible para cualquier usuario autenticado. */
@@ -32,6 +32,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/patient/summary", label: "Preparar consulta", icon: "summary" },
       { href: "/patient/compare", label: "Comparar estudios", icon: "compare" },
       { href: "/patient/highlights", label: "Destacados", icon: "highlights" },
+      { href: "/patient/share", label: "Accesos compartidos", icon: "share" },
     ],
   },
   {

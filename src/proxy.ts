@@ -11,6 +11,8 @@ import { SESSION_COOKIE } from "@/lib/cookie-names";
  *    (layouts, páginas, server actions y route handlers vía src/server/auth/dal.ts).
  */
 const PROTECTED = ["/dashboard", "/patient", "/doctor", "/admin", "/settings"];
+/** Rutas públicas con token en la URL (Fase 8): sin sesión, pero con datos de salud. */
+const TOKENIZED = ["/s/", "/e/"];
 
 function buildCsp(nonce: string) {
   const dev = process.env.NODE_ENV !== "production";
@@ -45,8 +47,15 @@ export function proxy(request: NextRequest) {
   response.headers.set("Content-Security-Policy", csp);
   // Datos de salud: el navegador ni ningún proxy intermedio deben guardar estas páginas
   // (tampoco en el historial "atrás/adelante" del navegador tras cerrar sesión o perder un acceso).
-  if (PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+  const tokenized = TOKENIZED.some((p) => pathname.startsWith(p));
+  if (tokenized || PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     response.headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+  }
+  if (tokenized) {
+    // Enlaces con token (profesional invitado, QR de emergencia): fuera de buscadores y sin
+    // enviar la URL (con el token) como Referer a ningún otro sitio.
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    response.headers.set("Referrer-Policy", "no-referrer");
   }
   return response;
 }

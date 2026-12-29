@@ -1,6 +1,6 @@
 # Roadmap
 
-## Implementado (fases 1 a 7) ✅
+## Implementado (fases 1 a 8) ✅
 
 | Fase | Contenido |
 | --- | --- |
@@ -11,6 +11,7 @@
 | 5 | UX final, diseño, responsive, estados vacíos y de error, confirmaciones, accesibilidad, datos y guion de demostración, documentación |
 | 6 | Procesamiento de estudios: extracción de texto (PDF y OCR local), propuesta de metadatos, extracción de resultados de laboratorio, revisión obligatoria, mediciones con procedencia, normalización de conceptos, sección Evolución, detección de duplicados |
 | 7 | Buscador unificado en lenguaje natural, "Preguntale a tu historial" con fuentes y sin diagnósticos (local o con Claude, siempre dentro de los permisos), resumen para consulta (ver, imprimir, PDF, compartir), comparar estudios, información destacada |
+| 8 | Compartir con profesionales externos sin cuenta (enlace temporal con token, PIN opcional con bloqueo, QR, revocación inmediata, auditoría), ficha de emergencia configurable y QR de emergencia opcional |
 
 ## Funcionalidades FUTURAS
 
@@ -33,7 +34,6 @@
 
 ### Experiencia
 - **App móvil** (iOS / Android), con cámara para digitalizar estudios y notificaciones.
-- **QR de emergencia**: acceso público, limitado y auditado a la ficha de emergencia (con revocación y registro de cada lectura).
 - **Recetas electrónicas**, conforme a la normativa vigente.
 
 ### Seguridad
@@ -45,6 +45,8 @@
 - Proveedor de email real y plantillas HTML.
 - Rate limiting distribuido (Redis) para varias instancias.
 - Antivirus en la subida de archivos (hook listo en `src/server/files/scan.ts`).
+- Envío del enlace compartido por email o WhatsApp desde la app (hoy se copia o se muestra el QR).
+- Documentos opcionales en la ficha de emergencia (hoy nunca se incluyen).
 - Cola de trabajos para el análisis de estudios (hoy corre en segundo plano en el mismo proceso con `after()`; un reinicio a mitad de un análisis se recupera con "Reintentar análisis").
 - Edición de datos ya cargados en Mi salud (hoy se agregan y eliminan).
 - Modificar un acceso médico activo sin revocarlo.

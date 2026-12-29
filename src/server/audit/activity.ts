@@ -118,11 +118,11 @@ export async function listActivity(opts: { userId: string; patientId: string | n
   const items: ActivityItem[] = page.map((e) => {
     const meta = (e.metadata ?? {}) as Meta;
     const self = e.actorUserId === opts.userId;
-    const actor = self ? "Vos" : userName(e.actorUserId);
+    const actor = self ? "Vos" : e.actorType === "GUEST" ? "Un profesional con un acceso temporal" : e.actorType === "ANONYMOUS" ? "Alguien" : userName(e.actorUserId);
     const grantDoctor = userName(grants.find((g) => g.id === e.grantId)?.doctorUserId ?? requests.find((r) => r.id === e.resourceId)?.doctorUserId);
     const device = e.userAgent || e.ip ? [e.userAgent ? describeUserAgent(e.userAgent) : null, e.ip ? `IP ${e.ip.replace(/\.0$/, ".x")}` : null].filter(Boolean).join(" · ") : null;
     const v = (selfVerb: string, otherVerb: string) => (self ? selfVerb : `${actor} ${otherVerb}`);
-    const tone: ActivityItem["tone"] = e.outcome !== "SUCCESS" ? "warning" : e.actorType === "DOCTOR" && !self ? "doctor" : e.actorType === "SYSTEM" ? "system" : SECURITY_ACTIONS.includes(e.action) ? "security" : "self";
+    const tone: ActivityItem["tone"] = e.outcome !== "SUCCESS" ? "warning" : (e.actorType === "DOCTOR" || e.actorType === "GUEST") && !self ? "doctor" : e.actorType === "SYSTEM" ? "system" : SECURITY_ACTIONS.includes(e.action) ? "security" : "self";
     let text: string;
     let detail: string | null = null;
 
@@ -206,6 +206,28 @@ export async function listActivity(opts: { userId: string; patientId: string | n
         break;
       case "FAVORITE_CHANGED":
         text = meta.status === "on" ? `Marcaste como importante ${e.resourceType === "MEDICAL_RECORD" ? recordRef(e, meta) : "un evento de tu historial"}` : "Quitaste un elemento de tus destacados";
+        break;
+      case "SHARE_LINK_CREATED":
+        text = "Creaste un acceso temporal para un profesional";
+        detail = meta.expiresAt ? `Vence el ${formatDate(new Date(String(meta.expiresAt)))}${meta.kind === "pin" ? " · protegido con PIN" : ""}.` : null;
+        break;
+      case "SHARE_LINK_OPENED":
+        text = "Se abrió un acceso temporal que compartiste";
+        break;
+      case "SHARE_LINK_PIN_FAILED":
+        text = "Alguien ingresó un PIN incorrecto en un acceso temporal";
+        break;
+      case "SHARE_LINK_LOCKED":
+        text = "Un acceso temporal se bloqueó por intentos fallidos de PIN";
+        break;
+      case "SHARE_LINK_REVOKED":
+        text = meta.reason === "pin_attempts" ? "Un acceso temporal se revocó automáticamente por demasiados intentos de PIN" : "Revocaste un acceso temporal";
+        break;
+      case "EMERGENCY_QR_CHANGED":
+        text = meta.status === "enable" ? "Activaste el QR de emergencia" : meta.status === "disable" ? "Desactivaste el QR de emergencia" : "Regeneraste el QR de emergencia (el anterior dejó de funcionar)";
+        break;
+      case "EMERGENCY_PROFILE_VIEWED":
+        text = "Alguien abrió tu ficha de emergencia con el QR";
         break;
       case "ACCESS_REQUESTED":
         text = e.outcome === "SUCCESS" ? (self ? `Solicitaste acceso a ${patientName(e.subjectPatientId)}` : `${actor} solicitó acceso a tu información`) : "Intentaste vincular un paciente con un código inválido o vencido";

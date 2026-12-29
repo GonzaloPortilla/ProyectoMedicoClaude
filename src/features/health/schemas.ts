@@ -72,6 +72,7 @@ export const emergencySettingsSchema = z.object({
   showConditions: z.literal("on").optional().transform(Boolean),
   showMedications: z.literal("on").optional().transform(Boolean),
   showEmergencyContacts: z.literal("on").optional().transform(Boolean),
+  showIdentity: z.literal("on").optional().transform(Boolean),
   additionalNotes: z
     .string()
     .trim()

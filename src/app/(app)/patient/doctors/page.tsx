@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ChevronRight, Clock, History, Inbox, KeyRound, ShieldCheck } from "lucide-react";
+import { ChevronRight, Clock, History, Inbox, KeyRound, ShieldCheck, Link2 } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
+import { ButtonLink } from "@/components/ui/button";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
@@ -36,7 +37,21 @@ export default async function PatientDoctorsPage({ searchParams }: { searchParam
 
   return (
     <>
-      <PageHeader title="Mis médicos" description="Vos decidís qué profesional ve tu información, qué parte y por cuánto tiempo." />
+      <PageHeader
+        title="Mis médicos"
+        description="Vos decidís qué profesional ve tu información, qué parte y por cuánto tiempo."
+        action={
+          <ButtonLink href="/patient/share/new" variant="secondary">
+            <Link2 className="size-4" /> Compartir con un profesional
+          </ButtonLink>
+        }
+      />
+      <p className="-mt-4 mb-6 text-[13px] text-muted">
+        ¿Tu médico no usa Vitalia? Compartile un acceso temporal, sin que tenga que registrarse.{" "}
+        <Link href="/patient/share" className="font-medium text-brand-700 hover:text-brand-900">
+          Ver accesos compartidos
+        </Link>
+      </p>
       {notice ? (
         <Alert tone="success" className="mb-5">
           {notice}

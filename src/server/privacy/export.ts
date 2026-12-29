@@ -33,7 +33,6 @@ export async function buildPersonalDataExport(userId: string) {
       province: true,
       city: true,
       healthProfile: { select: { bloodType: true, heightCm: true, weightKg: true, updatedAt: true } },
-      emergencyProfile: { select: { showBloodType: true, showAllergies: true, showConditions: true, showMedications: true, showEmergencyContacts: true, additionalNotes: true } },
       emergencyContacts: { select: { name: true, relationship: true, phone: true } },
       allergies: { select: { name: true, severity: true, reaction: true, source: true, createdAt: true } },
       conditions: { select: { name: true, status: true, diagnosedOn: true, notes: true, source: true, createdAt: true } },
@@ -78,6 +77,9 @@ export async function buildPersonalDataExport(userId: string) {
           report: { select: { authorName: true, licenseNumber: true, licenseJurisdiction: true, specialty: true, versions: { orderBy: { version: "asc" }, select: { version: true, title: true, content: true, changeReason: true, createdAt: true } } } },
         },
       },
+      // Fase 8: accesos temporales para profesionales externos (sin tokens ni PIN).
+      shareLinks: { select: { label: true, createdAt: true, expiresAt: true, revokedAt: true, revokedReason: true, openCount: true, lastOpenedAt: true, resources: { select: { resourceType: true, resourceKey: true } } } },
+      emergencyProfile: { select: { showIdentity: true, showBloodType: true, showAllergies: true, showConditions: true, showMedications: true, showEmergencyContacts: true, additionalNotes: true, qrEnabled: true, qrEnabledAt: true } },
       accessGrants: {
         select: {
           status: true,

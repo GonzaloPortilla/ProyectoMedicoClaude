@@ -15,6 +15,7 @@
 ## Qué hace
 
 - **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, **le pregunta a su historial** en lenguaje natural (con fuentes verificables y sin diagnósticos), prepara **resúmenes para una consulta** (ver, imprimir, PDF, compartir), **compara estudios**, marca información **destacada**, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué.
+- **Profesional sin cuenta**: con un **enlace temporal** (o su QR) que crea el paciente, ve sólo lo compartido, hasta que vence o el paciente lo revoca; opcionalmente protegido con PIN.
 - **Médico** (con matrícula verificada): solicita acceso con un código que le da el paciente, ve **sólo** lo autorizado mientras el acceso esté vigente (también al consultar el historial con el asistente) y crea informes firmados que nunca se reemplazan en silencio.
 - **Administrador**: gestiona cuentas y verifica matrículas, **sin** acceso a información médica.
 
@@ -94,7 +95,7 @@ Abrí http://localhost:3000. Si el puerto está ocupado (por ejemplo, por Postgr
 | --- | --- | --- |
 | `DATABASE_URL` | Sí | Conexión a PostgreSQL. |
 | `TEST_DATABASE_URL` | Para tests | Base separada para los tests de integración (si falta, esos tests se omiten). |
-| `APP_URL` | Sí | URL pública; se usa en los enlaces de los emails. |
+| `APP_URL` | Sí | URL pública; se usa en los enlaces de los emails, de los accesos compartidos y de los QR. Para escanear un QR desde el celular tiene que ser una dirección accesible desde ese celular (no `localhost`). |
 | `APP_SECRET` | En producción | Secreto de ≥ 32 caracteres (`openssl rand -base64 48`). Firma los enlaces temporales de archivos y cifra los secretos MFA. En desarrollo hay uno de ejemplo; la app se niega a usarlo en producción. |
 | `MFA_REQUIRED_ROLES` | No | Roles con verificación en dos pasos obligatoria. Por defecto: `ADMIN` en producción y ninguno en desarrollo. |
 | `STORAGE_DRIVER` | No | `local` (por defecto, carpeta privada en disco) o `s3`. |
@@ -151,7 +152,7 @@ y en `.env`: `ASSISTANT_PROVIDER="anthropic"`. Se usa el modelo `claude-opus-5-6
 npm test
 ```
 
-Ejecuta 321 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
+Ejecuta 341 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
 
 Otros controles:
 

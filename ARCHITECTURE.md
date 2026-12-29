@@ -72,6 +72,11 @@ src/
       assistant.ts         orquestación: revalida el acceso, restringe, busca, redacta, valida fuentes, audita
       summary.ts / summary-pdf.ts   "Preparar consulta" y su PDF
       compare.ts / favorites.ts      comparar estudios, información destacada
+    sharing/               Fase 8: accesos para profesionales externos y QR de emergencia
+      links.ts             crear, listar, revocar y resolver enlaces; PIN con bloqueo; sesión del invitado
+      guest.ts             lecturas del invitado (mismas consultas filtradas que el médico) y archivos
+      emergency.ts         QR de emergencia: activar, desactivar, regenerar y ficha pública
+      tokens.ts / qr.ts    tokens de 256 bits, PIN y QR (sólo la URL)
     privacy/               exportación de datos
     patient/, doctor/      contexto de paciente / médico para páginas y acciones
   components/              UI compartida (botones, campos, tarjetas, diálogos, estados vacíos, navegación)
@@ -159,6 +164,27 @@ Decisiones:
 - **Nada sin fuente.** Cada respuesta lleva las fuentes que la sostienen; las referencias que devuelve el modelo se validan contra lo enviado, y sin fuentes válidas se usa la respuesta determinística.
 - **No es un médico.** Las preguntas restringidas se cortan antes de buscar y nunca llegan al modelo; la salida del modelo también se revisa.
 - **Resúmenes y comparación determinísticos.** Seleccionan y ordenan datos existentes (sin modelo de lenguaje) y nunca interpretan.
+
+## Compartir con profesionales externos (Fase 8)
+
+Alternativa al código de vinculación, que se mantiene sin cambios:
+
+```
+Paciente elige recursos + duración (+ PIN) ─▶ token 256 bits ─▶ share_links (hash + copia cifrada)
+                                                        │
+Profesional abre /s/<token> ─▶ resolveShareToken (en CADA request: vigente, no revocado)
+        │ con PIN: verifySharePin (5 errores → bloqueo 15 min; 10 → revocado) ─▶ cookie firmada (máx. 2 h)
+        ▼
+  mismas lecturas filtradas que el médico (permisos = recursos del enlace) ─▶ auditoría GUEST
+        │
+  /s/<token>/files/<id>?exp&sig ─▶ enlace vigente + PIN + archivo del paciente + categoría compartida + firma
+```
+
+- **Sin URLs públicas de archivos**: el enlace compartido no cambia el storage; cada archivo se autoriza en el servidor.
+- **Revocación inmediata**: como todo se valida contra la base en cada request, revocar corta la página y los archivos ya firmados.
+- **Sin navegación**: las páginas `/s/...` tienen su propio layout, sin menú ni enlaces al resto de la app.
+- **QR de emergencia** (`/e/<token>`): opcional, se activa con confirmación explícita, muestra sólo lo elegido de la ficha (nunca estudios, historial ni documentos) y se invalida al desactivar o regenerar.
+- **Encabezados**: `no-store`, `X-Robots-Tag: noindex` y `Referrer-Policy: no-referrer` en las rutas con token.
 
 ## Autenticación y sesiones
 

@@ -57,4 +57,8 @@ globalLimiters.__limiters.sensitive ??= new RateLimiter(10, 15 * 60 * 1000);
 // Preguntas al asistente y resúmenes por usuario (evita abuso y costos si se usa un modelo externo).
 globalLimiters.__limiters.assistant ??= new RateLimiter(40, 10 * 60 * 1000);
 
-export const limiters = globalLimiters.__limiters as Record<"login" | "register" | "passwordReset" | "linkCode" | "loginIp" | "mfa" | "sensitive" | "assistant", RateLimiter>;
+// PIN de enlaces compartidos por IP y aperturas de enlaces/QR públicos por IP (además del bloqueo en la base).
+globalLimiters.__limiters.sharePin ??= new RateLimiter(20, 15 * 60 * 1000);
+globalLimiters.__limiters.publicLink ??= new RateLimiter(120, 15 * 60 * 1000);
+
+export const limiters = globalLimiters.__limiters as Record<"login" | "register" | "passwordReset" | "linkCode" | "loginIp" | "mfa" | "sensitive" | "assistant" | "sharePin" | "publicLink", RateLimiter>;

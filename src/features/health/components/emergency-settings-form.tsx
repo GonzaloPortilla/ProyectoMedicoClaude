@@ -8,6 +8,7 @@ import { TextAreaField } from "@/components/ui/field";
 import { SubmitButton } from "@/components/ui/submit-button";
 
 type Settings = {
+  showIdentity: boolean;
   showBloodType: boolean;
   showAllergies: boolean;
   showConditions: boolean;
@@ -17,10 +18,11 @@ type Settings = {
 };
 
 const OPTIONS: { name: keyof Omit<Settings, "additionalNotes">; label: string; hint: string }[] = [
+  { name: "showIdentity", label: "Identidad", hint: "Tu nombre y edad." },
   { name: "showBloodType", label: "Grupo sanguíneo", hint: "Clave ante una transfusión." },
-  { name: "showAllergies", label: "Alergias", hint: "Especialmente a medicamentos." },
+  { name: "showAllergies", label: "Alergias críticas", hint: "Ordenadas por gravedad; especialmente a medicamentos." },
   { name: "showConditions", label: "Patologías importantes", hint: "Sólo las condiciones activas." },
-  { name: "showMedications", label: "Medicación actual", hint: "Para evitar interacciones." },
+  { name: "showMedications", label: "Medicación relevante", hint: "Para evitar interacciones." },
   { name: "showEmergencyContacts", label: "Contactos de emergencia", hint: "A quién avisar." },
 ];
 

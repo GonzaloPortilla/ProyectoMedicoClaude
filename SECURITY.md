@@ -124,6 +124,19 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
   - **Abuso y costos**: límite de 40 preguntas cada 10 minutos por usuario.
 - **Residual**: lo que un médico ya vio antes de una revocación sigue en su pantalla hasta que navega (no se puede borrar de un navegador ajeno). Con el proveedor `anthropic`, los datos recuperados para cada pregunta se envían a Anthropic (requiere acuerdo legal y base de consentimiento; por defecto está desactivado). La detección de preguntas restringidas es por reglas: puede tener falsos positivos (se responde con la restricción) o negativos (la búsqueda igual sólo devuelve datos registrados, sin interpretación).
 
+### 4.13 Accesos compartidos sin cuenta y QR de emergencia (Fase 8)
+- **Escenario**: alguien adivina o intercepta un enlace; prueba PINs por fuerza bruta; reutiliza un enlace de archivo después de revocado; usa el enlace para ver categorías no compartidas o datos de otro paciente; un QR de emergencia perdido sigue funcionando.
+- **Mitigaciones**:
+  - Tokens de 256 bits (`crypto.randomBytes`), nunca ids predecibles; en la base sólo su SHA-256 y una copia cifrada con AES-256-GCM (para mostrarle el enlace al paciente).
+  - Validación en **cada** request (página y archivo): vigente, no revocado, cuenta del paciente activa.
+  - Permisos del enlace = recursos elegidos, aplicados con las mismas consultas filtradas que el médico; las categorías sensibles nunca vienen marcadas.
+  - PIN opcional (Argon2id, 6–8 dígitos, sin triviales): 5 errores seguidos bloquean 15 minutos, 10 en total revocan el enlace; límite adicional por IP. Tras el PIN, cookie `HttpOnly` firmada (HMAC), atada al enlace y de 2 horas como máximo.
+  - Archivos: firma HMAC atada al enlace + archivo + modo + vencimiento (10 min), y además la validación completa del enlace en cada pedido.
+  - `no-store`, `noindex` y `Referrer-Policy: no-referrer` (el token no viaja como Referer).
+  - Auditoría con actor `GUEST`: aperturas, vistas, archivos, PIN fallidos, bloqueos y revocaciones, visibles para el paciente en el detalle del acceso y en su actividad.
+  - QR de emergencia: desactivado por defecto, activación con confirmación explícita del aviso, muestra sólo lo elegido; desactivar o regenerar invalida el anterior; cada apertura queda auditada; límite por IP.
+- **Residual**: quien tenga el enlace (y el PIN, si lo hay) ve lo compartido hasta que venza o se revoque; lo ya descargado no se puede recuperar. El límite por IP vive en memoria (con varias instancias, usar Redis); el bloqueo por enlace sí está en la base. El QR de emergencia es público por diseño.
+
 ## 5. Auditoría
 
 - **Qué se registra**: inicio de sesión (exitoso, fallido, bloqueado), cierre de sesión, sesiones cerradas, MFA (activación, desactivación, fallos, códigos de recuperación), contraseñas (cambio, pedido y uso de recuperación), verificación de email, registro, cambios de perfil (**nombres de campos, nunca valores**), alta y baja de registros, visualización y descarga de archivos, vistas del médico, códigos de vinculación, solicitudes, aceptaciones (recursos y vencimiento), rechazos, revocaciones, vencimientos, accesos denegados, informes (creación y corrección con versión anterior y nueva), decisiones de administración y exportación de datos. Fase 6: análisis automático de un estudio (método y **cantidad** de resultados, o el código de error), confirmación de datos del estudio, revisión de resultados (conteos de confirmados, descartados y corregidos) y consultas de Evolución por parte de médicos. Fase 7: preguntas al asistente y búsquedas de médicos (tipo, estado, cantidad de fuentes, proveedor y el acceso usado), resúmenes generados o descargados (especialidad, período y secciones), comparaciones y cambios de destacados. **Nunca** se registran valores, nombres de parámetros, texto extraído, ni el texto de las preguntas o respuestas.
@@ -142,7 +155,7 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 ## 7. Checklist de producción
 
 - [ ] `APP_SECRET` propio de ≥ 32 bytes aleatorios (`openssl rand -base64 48`), guardado en un gestor de secretos. Rotarlo invalida los enlaces temporales y **los secretos MFA** (planificar re-enrolamiento).
-- [ ] HTTPS en todo el sitio (HSTS ya activo en producción).
+- [ ] HTTPS en todo el sitio (HSTS ya activo en producción). `APP_URL` con `https://`: los enlaces compartidos y los QR la usan.
 - [ ] Asistente con el proveedor `local` (predeterminado). Usar `anthropic` sólo tras la revisión legal y de privacidad (acuerdo de tratamiento de datos, consentimiento, retención) y declararlo con `ASSISTANT_EXTERNAL_APPROVED=true`.
 - [ ] Vulnerabilidades del CLI de Prisma (`effect`, `mysql2`): resolverlas al pasar a Prisma 8 (requiere autorización y pruebas de migración).
 - [ ] Reverse proxy confiable que **sobrescriba** `X-Forwarded-For` (si no, los límites por IP se pueden saltear).
@@ -168,6 +181,7 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 - `tests/integration/document-processing.test.ts`: aislamiento de extracciones y mediciones, documento original inmutable (trigger y verificación de hash), permisos médicos sobre mediciones (con y sin Laboratorio, sólo confirmadas), revocación y vencimiento, duplicados, confirmados / no confirmados, normalización.
 - `tests/unit/document-analysis.test.ts` y `document-extraction.test.ts`: parser de resultados, metadatos, normalización, elección de método (texto / OCR) y OCR real sobre una imagen y un PDF escaneado.
 - `tests/integration/assistant.test.ts`: el asistente respetando permisos (salud mental, alergias y antecedentes no autorizados nunca recuperados; contexto del modelo ya filtrado; llamada a Claude sin datos no autorizados ni identificación), revocación y vencimiento (aun reutilizando un permiso anterior), aislamiento, información inexistente, fuentes, validación de la salida del modelo, resúmenes, comparación, destacados y auditoría sin texto.
+- `tests/integration/sharing.test.ts`: token inválido, vencido y revocado; enlaces de archivo tras revocar; firma manipulada; PIN incorrecto, bloqueo por fuerza bruta y revocación automática; sesión del invitado no falsificable; categoría y documento no compartidos; datos de otro paciente; QR antiguo tras regenerar o desactivar; ficha de emergencia sin estudios ni documentos; auditoría.
 - `tests/integration/assistant-audit.test.ts` (cierre de Fase 7): aislamiento en búsqueda, asistente, resumen, comparación y destacados; revocación durante la redacción; enlaces firmados tras revocar; `no-store`; ausencia de cachés; preguntas indirectas y maliciosas; prompt injection en documentos; fuentes reales, propias y autorizadas; respuestas sin respaldo; distinciones del resumen; equivalencia conservadora en la comparación; el buscador anterior sin uso.
 - `tests/unit/assistant.test.ts`: interpretación de consultas, límites (no diagnosticar, recetar, dosis, síntomas, suspender), respuestas con fuentes, contexto con referencias opacas y PDF.
 - `tests/unit/security-crypto.test.ts` y `file-sanitize.test.ts`: TOTP con los vectores de la RFC 6238, cifrado, firmas, IP anonimizada, EXIF/GPS.

@@ -6,7 +6,7 @@ import { env } from "@/server/env";
  * Claves derivadas de APP_SECRET con HKDF: cada uso tiene su propia clave, así que
  * comprometer una (p. ej. la de URLs de archivos) no compromete las demás.
  */
-type KeyPurpose = "file-url" | "mfa-secret" | "mfa-challenge";
+type KeyPurpose = "file-url" | "mfa-secret" | "mfa-challenge" | "share-token" | "share-session" | "share-file" | "emergency-token";
 
 const cache = new Map<KeyPurpose, Buffer>();
 
