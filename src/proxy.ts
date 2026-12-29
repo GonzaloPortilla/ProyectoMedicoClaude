@@ -43,6 +43,11 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("Content-Security-Policy", csp);
+  // Datos de salud: el navegador ni ningún proxy intermedio deben guardar estas páginas
+  // (tampoco en el historial "atrás/adelante" del navegador tras cerrar sesión o perder un acceso).
+  if (PROTECTED.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
+    response.headers.set("Cache-Control", "private, no-store, max-age=0, must-revalidate");
+  }
   return response;
 }
 

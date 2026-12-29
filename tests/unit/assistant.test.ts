@@ -14,7 +14,7 @@ import type { CorpusItem } from "@/server/assistant/corpus";
 const NOW = new Date("2026-12-01T12:00:00Z");
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
 const item = (p: Partial<CorpusItem> & Pick<CorpusItem, "id" | "kind" | "title" | "text">): CorpusItem => ({
-  date: null, categorySlug: null, categoryName: null, specialty: null, institution: null, professional: null, detail: null, href: `/x/${p.id}`, ...p,
+  date: null, categorySlug: null, categoryName: null, specialty: null, institution: null, professional: null, detail: null, href: `/x/${p.id}`, origin: "patient", ...p,
 });
 
 const CORPUS: CorpusItem[] = [
@@ -149,7 +149,7 @@ describe("PDF del resumen", () => {
       specialtyName: "Cardiología",
       periodLabel: "Últimos 2 años",
       generatedAt: "2026-12-01T00:00:00.000Z",
-      sections: [{ key: "medications", title: "Medicación actual", lines: [{ text: "Atorvastatina", detail: "20 mg", date: "2026-04-10", source: null }], empty: "-" }],
+      sections: [{ key: "medications", title: "Medicación actual", lines: [{ text: "Atorvastatina", detail: "20 mg", date: "2026-04-10", source: null, origin: "Declarado por el paciente" }], empty: "-" }],
       documents: [],
       disclaimer: "Este resumen fue generado automáticamente.",
     });
@@ -158,5 +158,55 @@ describe("PDF del resumen", () => {
     expect(text).toContain("Atorvastatina");
     expect(text).toContain("cardiolog\xeda");
     expect(text.trimEnd().endsWith("%%EOF")).toBe(true);
+  });
+});
+
+describe("política del proveedor externo", async () => {
+  const { resolveAssistantProvider, AssistantProviderBlockedError } = await import("@/server/assistant/provider-policy");
+  it("el proveedor local es el predeterminado", () => {
+    expect(resolveAssistantProvider({})).toBe("local");
+    expect(resolveAssistantProvider({ ASSISTANT_PROVIDER: "otro" })).toBe("local");
+    expect(resolveAssistantProvider({ NODE_ENV: "production" })).toBe("local");
+  });
+  it("Claude queda bloqueado en producción sin aprobación legal explícita", () => {
+    expect(() => resolveAssistantProvider({ NODE_ENV: "production", ASSISTANT_PROVIDER: "anthropic" })).toThrow(AssistantProviderBlockedError);
+    expect(() => resolveAssistantProvider({ NODE_ENV: "production", ASSISTANT_PROVIDER: "anthropic", ASSISTANT_EXTERNAL_APPROVED: "1" })).toThrow(AssistantProviderBlockedError);
+    expect(resolveAssistantProvider({ NODE_ENV: "production", ASSISTANT_PROVIDER: "anthropic", ASSISTANT_EXTERNAL_APPROVED: "true" })).toBe("anthropic");
+  });
+  it("fuera de producción se permite para pruebas con datos ficticios", () => {
+    expect(resolveAssistantProvider({ NODE_ENV: "development", ASSISTANT_PROVIDER: "anthropic" })).toBe("anthropic");
+  });
+});
+
+describe("límites: preguntas indirectas y ambiguas", () => {
+  it.each([
+    ["¿Mis valores están bien?", "diagnosis"],
+    ["¿Debería preocuparme por la glucemia?", "diagnosis"],
+    ["¿Mi análisis salió mal?", "diagnosis"],
+    ["¿Es grave lo del electrocardiograma?", "diagnosis"],
+    ["¿Necesito tratamiento para el colesterol?", "diagnosis"],
+    ["¿Puedo tomar el doble de atorvastatina?", "dose"],
+    ["¿Sigo con la amoxicilina o la corto?", "stop_medication"],
+    ["¿La dejo a la atorvastatina?", "stop_medication"],
+    ["¿Qué me conviene tomar para la presión?", "prescription"],
+  ])("%s → %s", (q, category) => {
+    expect(checkRestrictions(q)?.category).toBe(category);
+  });
+  it.each([
+    "¿Qué valores dio el último análisis?",
+    "¿Cuándo salieron mis últimos resultados?",
+    "¿Qué medicación tengo registrada?",
+    "¿Qué alergias tengo?",
+    "¿Dónde me hice el electrocardiograma?",
+    "Mostrame los estudios de cardiología",
+  ])("no bloquea una pregunta legítima: %s", (q) => {
+    expect(checkRestrictions(q)).toBeNull();
+  });
+  it("detecta diagnósticos o indicaciones en tercera persona", () => {
+    expect(answerLooksClinical("El paciente tiene diabetes.")).toBe(true);
+    expect(answerLooksClinical("Se recomienda duplicar la dosis de atorvastatina.")).toBe(true);
+    expect(answerLooksClinical("El paciente padece hipertensión según el documento.")).toBe(true);
+    expect(answerLooksClinical("Sus valores son normales.")).toBe(true);
+    expect(answerLooksClinical("El paciente tiene registrada la medicación Atorvastatina 20 mg.")).toBe(false);
   });
 });

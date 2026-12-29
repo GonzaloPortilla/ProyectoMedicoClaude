@@ -103,7 +103,8 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                       <tr key={row.key} className="align-top">
                         <th scope="row" className="py-3 pr-3 pl-5 font-medium text-ink sm:pl-6">
                           {row.name}
-                          {!row.sameUnit ? <span className="mt-0.5 block text-xs font-normal text-amber-800">Unidades distintas: no son directamente comparables.</span> : null}
+                          {row.a.originalName !== row.name ? <span className="block text-xs font-normal text-muted">En los informes: «{row.a.originalName}»</span> : null}
+                          {row.refsDiffer ? <span className="mt-0.5 block text-xs font-normal text-amber-800">Rangos de referencia distintos entre laboratorios.</span> : null}
                         </th>
                         {[row.a, row.b].map((v, i) => (
                           <td key={i} className="px-3 py-3">
@@ -118,6 +119,33 @@ export default async function ComparePage({ searchParams }: { searchParams: Prom
                 </table>
               </div>
             )}
+            {result.differentInstitution ? (
+              <p className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-900 ring-1 ring-amber-200/70 ring-inset">
+                Los estudios son de instituciones distintas: el método de medición y los rangos de referencia pueden variar.
+              </p>
+            ) : null}
+            {result.uncertain.length ? (
+              <div className="mt-4 border-t border-line pt-4">
+                <h3 className="text-sm font-semibold text-ink">No comparables directamente</h3>
+                <p className="mt-0.5 text-xs text-muted">Corresponden al mismo indicador, pero con diferencias que impiden asegurar que sean equivalentes (por ejemplo, otra muestra, otro método u otra unidad). Se muestran por separado, sin compararlos.</p>
+                <ul className="mt-3 space-y-2">
+                  {result.uncertain.map((u) => (
+                    <li key={u.key} className="rounded-xl bg-canvas/70 p-3 text-sm ring-1 ring-line ring-inset">
+                      <p className="font-medium text-ink">{u.name}</p>
+                      <p className="text-xs text-amber-800">{[u.reasons.includes("names") ? "Figura con nombres distintos en cada informe" : null, u.reasons.includes("units") ? "Unidades distintas" : null].filter(Boolean).join(" · ")}</p>
+                      <div className="mt-1 grid grid-cols-1 gap-1 text-[13px] text-ink-soft sm:grid-cols-2">
+                        {[{ r: result.first, v: u.a }, { r: result.second, v: u.b }].map(({ r, v }) => (
+                          <p key={r.id}>
+                            «{v.originalName}»: <span className="font-semibold text-ink tabular-nums">{v.valueText}</span>
+                            {v.unit ? ` ${v.unit}` : ""} <span className="text-muted">({dateFmt.format(r.occurredOn)})</span>
+                          </p>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
             {result.onlyFirst || result.onlySecond ? (
               <p className="mt-4 text-xs text-muted">
                 Hay parámetros que figuran en uno solo de los estudios ({result.onlyFirst} en el primero y {result.onlySecond} en el segundo): no se muestran porque no tienen con qué compararse.

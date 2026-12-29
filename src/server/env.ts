@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { resolveAssistantProvider } from "@/server/assistant/provider-policy";
 
 const DEV_PLACEHOLDER_SECRET = "dev-only-insecure-secret-change-me-0123456789abcdef";
 
@@ -37,6 +38,8 @@ function loadEnv() {
   if (!building && data.NODE_ENV === "production" && (data.APP_SECRET === DEV_PLACEHOLDER_SECRET || data.APP_SECRET.startsWith("dev-only"))) {
     throw new Error("APP_SECRET de ejemplo en producción. Generá uno propio (por ejemplo: openssl rand -base64 48).");
   }
+  // Proveedor externo del asistente: bloqueado en producción sin aprobación legal explícita.
+  if (!building) resolveAssistantProvider(process.env);
   return {
     ...data,
     mfaRequiredRoles: data.MFA_REQUIRED_ROLES.split(",").map((r) => r.trim().toUpperCase()).filter(Boolean),

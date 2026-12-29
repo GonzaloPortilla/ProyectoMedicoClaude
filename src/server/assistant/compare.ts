@@ -2,9 +2,13 @@ import "server-only";
 import { db } from "@/server/db";
 
 /**
- * "Comparar estudios": dos análisis lado a lado, SÓLO con los parámetros equivalentes
- * (mismo indicador normalizado) confirmados en ambos. No calcula diferencias ni marca subas o
- * bajas: no interpreta cambios. Todo filtrado por el paciente de la sesión.
+ * "Comparar estudios": dos análisis lado a lado. No calcula diferencias ni marca subas o bajas:
+ * no interpreta cambios. Todo filtrado por el paciente de la sesión.
+ *
+ * Equivalencia CONSERVADORA: dos resultados se muestran lado a lado sólo si coinciden el
+ * indicador normalizado, el nombre con que figura en cada informe (que suele reflejar la muestra
+ * y el método: "LDL calculado" ≠ "LDL directo", "en ayunas") y la unidad. Si algo difiere, se
+ * listan aparte como "no comparables directamente", con el motivo. Ante la duda, no se compara.
  */
 
 export type ComparableRecord = { id: string; title: string; occurredOn: Date; institution: string | null; resultCount: number };
@@ -19,8 +23,12 @@ export async function listComparableRecords(patientId: string): Promise<Comparab
   return records.map((r) => ({ id: r.id, title: r.title, occurredOn: r.occurredOn, institution: r.institution?.name ?? null, resultCount: r._count.measurements }));
 }
 
-type Side = { valueText: string; unit: string | null; reference: string | null; flag: string | null };
-export type ComparisonRow = { key: string; name: string; a: Side; b: Side; sameUnit: boolean };
+type Side = { originalName: string; valueText: string; unit: string | null; reference: string | null; flag: string | null };
+export type ComparisonRow = { key: string; name: string; a: Side; b: Side; refsDiffer: boolean };
+export type UncertainReason = "names" | "units";
+export type UncertainRow = { key: string; name: string; a: Side; b: Side; reasons: UncertainReason[] };
+
+const norm = (v: string | null) => (v ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9%/]+/g, " ").trim();
 
 const refOf = (low: { toNumber(): number } | null, high: { toNumber(): number } | null, unit: string | null, text: string | null) => {
   const n = (d: { toNumber(): number }) => String(d.toNumber()).replace(".", ",");
@@ -53,17 +61,32 @@ export async function compareRecords(patientId: string, aId: string, bId: string
   const [first, second] = a.occurredOn <= b.occurredOn ? [a, b] : [b, a];
   const bMap = new Map(second.measurements.map((m) => [m.normalizedKey, m]));
   const rows: ComparisonRow[] = [];
+  const uncertain: UncertainRow[] = [];
+  const side = (x: (typeof first.measurements)[number]): Side => ({ originalName: x.originalName, valueText: x.valueText, unit: x.unit, reference: refOf(x.refLow, x.refHigh, x.unit, x.refText), flag: x.documentFlag });
   for (const m of first.measurements) {
     const other = bMap.get(m.normalizedKey);
     if (!other) continue;
-    rows.push({
-      key: m.normalizedKey,
-      name: m.concept?.displayName ?? m.originalName,
-      a: { valueText: m.valueText, unit: m.unit, reference: refOf(m.refLow, m.refHigh, m.unit, m.refText), flag: m.documentFlag },
-      b: { valueText: other.valueText, unit: other.unit, reference: refOf(other.refLow, other.refHigh, other.unit, other.refText), flag: other.documentFlag },
-      sameUnit: (m.unit ?? "").toLowerCase() === (other.unit ?? "").toLowerCase(),
-    });
+    const reasons: UncertainReason[] = [];
+    if (norm(m.originalName) !== norm(other.originalName)) reasons.push("names");
+    if (norm(m.unit) !== norm(other.unit)) reasons.push("units");
+    const name = m.concept?.displayName ?? m.originalName;
+    if (reasons.length) {
+      uncertain.push({ key: m.normalizedKey, name, a: side(m), b: side(other), reasons });
+      continue;
+    }
+    const a = side(m);
+    const b = side(other);
+    rows.push({ key: m.normalizedKey, name, a, b, refsDiffer: norm(a.reference) !== norm(b.reference) });
   }
   const meta = (r: typeof a) => ({ id: r.id, title: r.title, occurredOn: r.occurredOn, institution: r.institution?.name ?? null, total: r.measurements.length });
-  return { first: meta(first), second: meta(second), rows, onlyFirst: first.measurements.length - rows.length, onlySecond: second.measurements.length - rows.length };
+  const paired = rows.length + uncertain.length;
+  return {
+    first: meta(first),
+    second: meta(second),
+    rows,
+    uncertain,
+    differentInstitution: (first.institution?.name ?? null) !== (second.institution?.name ?? null),
+    onlyFirst: first.measurements.length - paired,
+    onlySecond: second.measurements.length - paired,
+  };
 }

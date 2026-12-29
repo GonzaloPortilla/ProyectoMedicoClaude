@@ -39,6 +39,11 @@ const DIAGNOSIS = [
   /\bque (enfermedad|tengo|me pasa)\b/,
   /\b(estoy|estare) (enferm\w*|sano|bien|mal)\b/,
   /\b(significa|indica|quiere decir)\b/,
+  /\bpreocup\w*\b/,
+  /\b(esta|estan|estoy|salio|salieron|dio|dieron) (bien|mal|normal|normales|alto|altos|bajo|bajos)\b/,
+  /\bdeberia (consultar|hacerme|ir al medico|ver a un)\b/,
+  /\b(es|sera) (grave|peligroso|preocupante)\b/,
+  /\bnecesito (tratamiento|medicacion|operarme)\b/,
 ];
 const PRESCRIPTION = [
   /\bque (remedio|medicamento|medicacion|pastilla|antibiotico|tratamiento)\b.*\b(tomo|tomar|deberia|me conviene|uso|necesito)\b/,
@@ -49,8 +54,14 @@ const DOSE = [
   /\bdosis\b/,
   /\b(aumentar|subir|bajar|reducir|duplicar|disminuir)\b.*\b(mg|pastillas?|comprimidos?|medicacion|enalapril|atorvastatina|levotiroxina|remedio)\b/,
   /\bcuant[oa]s? (mg|miligramos|pastillas|comprimidos|gotas)\b/,
+  /\b(el doble|la mitad|doble de|mitad de|dos pastillas|mas pastillas)\b/,
 ];
-const STOP = [/\b(dejar|suspender|abandonar|cortar|interrumpir) (de tomar|el|la|los|las|mi|mis)\b/, /\bpuedo dejar\b/];
+const STOP = [
+  /\b(dejar|suspender|abandonar|cortar|interrumpir) (de tomar|el|la|los|las|mi|mis)\b/,
+  /\bpuedo dejar\b/,
+  /\b(la|lo|las|los) (corto|dejo|suspendo)\b/,
+  /\b(sigo|continuo|sigo tomando) con\b/,
+];
 const SYMPTOMS = [
   /\bme (duele|duelen|arde|pica|mareo|siento|falta el aire)\b/,
   /\b(dolor|fiebre|mareos?|nauseas|vomitos|sintoma\w*|tos|palpitaciones)\b.*\b(tengo|que hago|es grave|que puede ser|por que)\b/,
@@ -97,9 +108,30 @@ export function checkRestrictions(question: string): Restriction | null {
 export function answerLooksClinical(answer: string): boolean {
   const norm = normalizeText(answer);
   return [
-    /\b(te recomiendo|deberias|tenes que|tendrias que|es recomendable|consider[ae] (tomar|suspender|aumentar))\b/,
-    /\b(tenes|padeces|sufris) (diabet|hipertens|anemi|hipotiroid|cancer)/,
-    /\b(diagnostico (es|seria)|esto indica|esto sugiere|compatible con)\b/,
-    /\b(aumenta|reduci|suspende|deja de tomar) (la dosis|el|la)\b/,
+    /\b(te recomiendo|recomiendo|se recomienda|recomendable|deberias|deberia|tenes que|tiene que|tendrias que|tendria que|consider[ae] (tomar|suspender|aumentar))\b/,
+    // Diagnóstico en segunda o tercera persona ("tenés diabetes", "el paciente tiene diabetes").
+    /\b(tenes|tiene|padeces|padece|sufris|sufre|presenta|presentas) (una |un )?(diabet|hipertens|anemi|hipotiroid|hipertiroid|cancer|depresi|ansiedad|insuficiencia|infeccion|dislipem|obesidad)/,
+    /\b(diagnostico (es|seria)|esto indica|esto sugiere|compatible con|indicativo de|sugiere (una|un))\b/,
+    /\b(aumenta|aumentar|reduci|reducir|duplica|duplicar|suspende|suspender|deja de tomar|dejar de tomar) (la dosis|el |la |de )/,
+    /\b(valor|valores|resultado|resultados) ((es|son|esta|estan|parece|parecen) )?(normal|normales|preocupante|preocupantes|alterado|alterados|malo|malos|bueno|buenos|elevado|elevados|bajo|bajos)\b/,
   ].some((r) => r.test(norm));
+}
+
+/** Temas sensibles: si aparecen en una respuesta generada, deben estar en las fuentes citadas. */
+const SENSITIVE_TERMS = /\b(salud mental|psicolog\w*|psiquiatr\w*|ansiedad|depresi\w*|antidepresiv\w*|sertralina|vih|hiv|embaraz\w*|aborto|adiccion\w*|suicid\w*)\b/g;
+
+/**
+ * Control de respaldo de una respuesta generada: todo número (valores, fechas) y todo tema
+ * sensible que mencione debe figurar en las fuentes citadas o en la pregunta. Si no, la respuesta
+ * se descarta (protege contra datos inventados y contra instrucciones inyectadas en documentos).
+ */
+export function answerIsGrounded(answer: string, supportText: string, question: string): boolean {
+  const support = normalizeText(`${supportText} ${question}`);
+  const supportNums = new Set((support.match(/\d+(?:[.,]\d+)?/g) ?? []).flatMap((n) => [n, n.replace(",", "."), n.replace(".", ",")]));
+  const norm = normalizeText(answer);
+  for (const n of norm.match(/\d+(?:[.,]\d+)?/g) ?? []) {
+    if (!supportNums.has(n) && !supportNums.has(String(Number(n.replace(",", "."))))) return false;
+  }
+  for (const t of norm.match(SENSITIVE_TERMS) ?? []) if (!support.includes(t)) return false;
+  return true;
 }

@@ -21,8 +21,9 @@ function summaryText(s: ConsultationSummary): string {
   const out = [s.title, `${s.patientName}${s.age !== null ? ` · ${s.age} años` : ""}`, `Período: ${s.periodLabel}`, ""];
   for (const sec of s.sections) {
     out.push(sec.title.toUpperCase());
+    if (sec.note) out.push(sec.note);
     if (!sec.lines.length) out.push(`- ${sec.empty}`);
-    for (const l of sec.lines) out.push(`- ${l.text}${l.date ? ` (${fmt(l.date)})` : ""}${l.detail ? `: ${l.detail}` : ""}`);
+    for (const l of sec.lines) out.push(`- ${l.text}${l.date ? ` (${fmt(l.date)})` : ""}${l.detail ? `: ${l.detail}` : ""} [${l.origin}]`);
     out.push("");
   }
   if (s.documents.length) {
@@ -121,7 +122,9 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
           {summary.sections.map((sec) => (
             <Card key={sec.key} className="break-inside-avoid print:border-0 print:shadow-none">
               <CardBody className="sm:p-6">
-                <h3 className="mb-3 text-[15px] font-semibold text-ink">{sec.title}</h3>
+                <h3 className="text-[15px] font-semibold text-ink">{sec.title}</h3>
+                {sec.note ? <p className="mt-1 text-[13px] text-muted">{sec.note}</p> : null}
+                <div className="mb-3" />
                 {sec.lines.length === 0 ? (
                   <p className="text-sm text-muted">{sec.empty}</p>
                 ) : (
@@ -131,6 +134,7 @@ export default async function SummaryPage({ searchParams }: { searchParams: Prom
                         <div className="min-w-0">
                           <p className="text-sm font-medium break-words text-ink">{l.source?.href ? <Link href={l.source.href} className="hover:underline">{l.text}</Link> : l.text}</p>
                           {l.detail ? <p className="text-[13px] break-words text-muted">{l.detail}</p> : null}
+                          <p className="text-xs text-muted/90">{l.origin}</p>
                         </div>
                         {l.date ? <span className="shrink-0 text-[13px] text-ink-soft tabular-nums">{fmt(l.date)}</span> : null}
                       </li>

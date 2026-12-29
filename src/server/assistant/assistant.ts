@@ -4,7 +4,7 @@ import { loadCorpus, type AssistantScope, type CorpusItem } from "@/server/assis
 import { parseQuery } from "@/server/assistant/query";
 import { KIND_LABELS, searchCorpus } from "@/server/assistant/search-engine";
 import { composeAnswer, notFoundMessage } from "@/server/assistant/compose";
-import { answerLooksClinical, checkRestrictions } from "@/server/assistant/guardrails";
+import { answerIsGrounded, answerLooksClinical, checkRestrictions } from "@/server/assistant/guardrails";
 import { getAnswerModel, type AnswerModel } from "@/server/assistant/model-claude";
 import { getDoctorAccess } from "@/server/access/policy";
 
@@ -17,7 +17,8 @@ import { getDoctorAccess } from "@/server/access/policy";
  *   3. Búsqueda sobre ese corpus.
  *   4. Redacción: determinística o, si está configurado, Claude con SÓLO los resultados del paso 3.
  *   5. Validación de fuentes: cada respuesta cita datos recuperados; si no, "no encontré".
- *   6. Auditoría con metadatos (tipo, estado, cantidad de fuentes), nunca el texto de la pregunta.
+ *   6. Médico: el acceso se verifica OTRA VEZ antes de entregar (revocación durante la consulta).
+ *   7. Auditoría con metadatos (tipo, estado, cantidad de fuentes), nunca el texto de la pregunta.
  */
 
 export type SourceRef = {
@@ -85,6 +86,18 @@ async function record(scope: AssistantScope, actorUserId: string, meta: { kind: 
   );
 }
 
+/** Texto de respaldo de las fuentes citadas: títulos, valores, referencias, instituciones y fechas. */
+function supportText(items: CorpusItem[]): string {
+  return items
+    .map((i) => {
+      const d = i.date;
+      const date = d ? `${d.toISOString().slice(0, 10)} ${d.getUTCDate()} ${d.getUTCMonth() + 1} ${d.getUTCFullYear()} ${String(d.getUTCDate()).padStart(2, "0")} ${String(d.getUTCMonth() + 1).padStart(2, "0")}` : "";
+      const start = i.startedOn ? `${i.startedOn.getUTCDate()} ${i.startedOn.getUTCMonth() + 1} ${i.startedOn.getUTCFullYear()}` : "";
+      return [i.title, i.detail, i.value, i.unit, i.reference, i.institution, i.professional, i.specialty, i.categoryName, date, start, i.text].filter(Boolean).join(" ");
+    })
+    .join(" ");
+}
+
 export async function askAssistant(
   requested: AssistantScope,
   question: string,
@@ -124,12 +137,18 @@ export async function askAssistant(
       const cited = [...new Set(out.sourceRefs)].map((ref) => /^S(\d+)$/.exec(ref)).filter(Boolean).map((m) => items[Number(m![1]) - 1]).filter((x): x is CorpusItem => !!x);
       if (out.status === "not_found") {
         result = { status: "not_found", text: notFoundMessage(scope.viewer), sources: [], provider: "claude" };
-      } else if (cited.length && !answerLooksClinical(out.answer)) {
+      } else if (cited.length && !answerLooksClinical(out.answer) && answerIsGrounded(out.answer, supportText(cited), q)) {
         result = { status: "answered", text: out.answer, sources: cited.map(toSourceRef), provider: "claude" };
       }
     }
   }
 
+  // 6. Segunda verificación ANTES DE ENTREGAR: si el acceso se revocó o venció mientras se
+  // buscaba o redactaba (p. ej. durante la llamada al modelo), no se devuelve nada.
+  if (scope.viewer === "doctor" && !(await freshScope(scope))) {
+    await record(scope, opts.actorUserId, { kind: "question", status: "denied_before_delivery", resultCount: 0 }, ctx);
+    return DENIED;
+  }
   await record(scope, opts.actorUserId, { kind: "question", status: result.status, resultCount: result.sources.length, method: result.provider }, ctx);
   return result;
 }
@@ -150,6 +169,8 @@ export async function searchUnified(requested: AssistantScope, query: string, op
     if (g.items.length < 25) g.items.push(toSourceRef(item));
     groups.set(item.kind, g);
   }
+  // Segunda verificación antes de entregar los resultados.
+  if (scope.viewer === "doctor" && !(await freshScope(scope))) return null;
   // Una búsqueda de un médico es un acceso a datos del paciente: queda registrada.
   if (scope.viewer === "doctor") await record(scope, opts.actorUserId, { kind: "search", status: hits.length ? "answered" : "not_found", resultCount: hits.length }, opts.ctx ?? {});
   return { query: q, total: hits.length, groups: [...groups.values()] };

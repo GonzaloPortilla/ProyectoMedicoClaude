@@ -70,7 +70,15 @@ export type ConceptMatchCandidate = { id?: string; code: string; displayName: st
  * palabras completas ("Colesterol HDL" → HDL, no "colesterol"). Los sinónimos de hasta 3
  * letras ("na", "k", "hb") sólo valen si son el nombre completo, para evitar falsos positivos.
  */
+/**
+ * Muestras distintas de sangre: el catálogo describe indicadores en sangre/suero, así que un
+ * parámetro medido en orina, líquidos o heces NO se asigna a ese concepto (queda con su nombre
+ * original y no se mezcla con los valores en sangre). Ante la duda, no se normaliza.
+ */
+const OTHER_SAMPLE = /\b(orina|urinari[oa]s?|uri|urinaria|sedimento|liquido|lcr|cefalorraquideo|pleural|ascitico|sinovial|heces|materia fecal|fecal|saliva|esputo|24 ?h|24 ?hs|24 horas)\b/;
+
 export function matchConcept<T extends ConceptMatchCandidate>(originalName: string, concepts: readonly T[]): T | null {
+  if (OTHER_SAMPLE.test(normalizeLabel(originalName))) return null;
   const label = normalizeLabel(originalName.replace(/\([^)]*\)/g, " "));
   if (!label) return null;
   const padded = ` ${label} `;

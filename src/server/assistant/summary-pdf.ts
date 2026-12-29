@@ -55,11 +55,12 @@ export function summaryToPdf(summary: ConsultationSummary): Buffer {
   lines.push({ text: `Especialidad: ${summary.specialtyName} · Período: ${summary.periodLabel} · Generado el ${fmt(summary.generatedAt.slice(0, 10))}`, size: 9, color: muted, gapBefore: 2 });
   for (const section of summary.sections) {
     lines.push({ text: section.title, size: 13, bold: true, gapBefore: 16 });
+    if (section.note) lines.push({ text: section.note, size: 9, color: muted, gapBefore: 2 });
     if (!section.lines.length) lines.push({ text: section.empty, size: 10, color: muted, gapBefore: 4 });
     for (const l of section.lines) {
       const date = fmt(l.date);
       lines.push({ text: `• ${l.text}${date ? ` — ${date}` : ""}`, size: 10, gapBefore: 4 });
-      if (l.detail) lines.push({ text: l.detail, size: 9, color: muted, indent: 10 });
+      lines.push({ text: [l.detail, l.origin].filter(Boolean).join(" · "), size: 9, color: muted, indent: 10 });
     }
   }
   if (summary.documents.length) {

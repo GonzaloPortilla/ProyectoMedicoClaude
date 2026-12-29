@@ -35,6 +35,8 @@ export function EvolutionView({
   const chartSeries = series.filter((p) => num(p.valueNumeric) !== null && (p.unit ?? "") === mainUnit);
   const otherUnits = series.filter((p) => num(p.valueNumeric) !== null && (p.unit ?? "") !== mainUnit).length;
   const latest = series[series.length - 1];
+  // Nombres originales distintos dentro de la misma serie (p. ej. "LDL calculado" y "LDL directo").
+  const originalNames = [...new Set(series.map((p) => p.originalName.trim()))];
   const latestWithRange = [...chartSeries].reverse().find((p) => p.refLow !== null || p.refHigh !== null);
 
   const points: ChartPoint[] = chartSeries.map((p) => {
@@ -96,6 +98,11 @@ export function EvolutionView({
             ) : (
               <p className="text-sm text-muted">No hay valores numéricos para graficar.</p>
             )}
+            {originalNames.length > 1 ? (
+              <p className="mt-2 text-xs text-amber-800">
+                Los valores figuran con nombres distintos en los informes ({originalNames.map((n) => `«${n}»`).join(", ")}): pueden corresponder a muestras o métodos diferentes. Revisá cada documento.
+              </p>
+            ) : null}
             {otherUnits ? <p className="mt-2 text-xs text-muted">{otherUnits === 1 ? "Un resultado está" : `${otherUnits} resultados están`} en otra unidad: se muestran en la tabla, pero no en el gráfico.</p> : null}
           </CardBody>
         </Card>
@@ -116,6 +123,7 @@ export function EvolutionView({
                       <span className="text-sm text-ink-soft">{formatDate(p.measuredOn)}</span>
                       <span className="text-right">
                         <span className="font-semibold text-ink tabular-nums">{p.valueText}</span>
+                        {originalNames.length > 1 ? <span className="block text-xs text-muted">«{p.originalName}»</span> : null}
                         {p.unit ? <span className="ml-1 text-sm text-muted">{p.unit}</span> : null}
                       </span>
                     </div>
@@ -161,6 +169,7 @@ export function EvolutionView({
                         <td className="py-3 pr-3 pl-5 whitespace-nowrap text-ink sm:pl-6">{formatDate(p.measuredOn)}</td>
                         <td className="px-3 py-3">
                           <span className="font-semibold text-ink tabular-nums">{p.valueText}</span>
+                        {originalNames.length > 1 ? <span className="block text-xs text-muted">«{p.originalName}»</span> : null}
                           {p.unit ? <span className="ml-1 text-muted">{p.unit}</span> : null}
                           {note ? <span className="mt-0.5 block text-xs text-amber-800">{note}</span> : null}
                         </td>

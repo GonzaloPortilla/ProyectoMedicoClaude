@@ -47,7 +47,11 @@ export type CorpusItem = {
   startedOn?: Date | null;
   status?: string | null;
   fileCount?: number;
+  /** Quién aportó el dato: el paciente, un profesional, o extraído de un documento y confirmado. */
+  origin: "patient" | "professional" | "extracted" | "system";
 };
+
+const originOf = (source: string): CorpusItem["origin"] => (source === "DOCTOR" ? "professional" : source === "SYSTEM" ? "system" : "patient");
 
 const HEALTH_CATEGORY = { surgery: "cirugias", hospitalization: "internaciones", vaccination: "vacunas" } as const;
 
@@ -101,6 +105,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
             description: true,
             tags: true,
             searchText: true,
+            source: true,
             category: { select: { slug: true, name: true } },
             institution: { select: { name: true } },
             _count: { select: { files: true } },
@@ -168,6 +173,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       text: normalizeText([r.searchText, title, professional, r.report ? "informe" : "", current?.content?.slice(0, 2000), ...(resultsByRecord.get(r.id) ?? [])].filter(Boolean).join(" ")),
       href: link.record(r.id),
       fileCount: r._count.files,
+      origin: r.report ? "professional" : originOf(r.source),
     });
   }
 
@@ -191,6 +197,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       value: m.valueText,
       unit: m.unit,
       reference: fmtRef(m.refLow, m.refHigh, m.unit, m.refText),
+      origin: "extracted",
     });
   }
 
@@ -205,10 +212,11 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       specialty: null,
       institution: null,
       professional: null,
-      detail: [x.dosage, x.frequency].filter(Boolean).join(" · ") || null,
+      detail: [x.dosage, x.frequency, x.notes].filter(Boolean).join(" · ") || null,
       text: normalizeText(`${x.name} ${x.dosage ?? ""} ${x.frequency ?? ""} ${x.notes ?? ""} medicacion medicamento remedio`),
       href: link.health("medication"),
       startedOn: x.startedOn,
+      origin: originOf(x.source),
     });
   }
   for (const x of conditions) {
@@ -226,6 +234,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       text: normalizeText(`${x.name} ${x.notes ?? ""} antecedente condicion`),
       href: link.health("condition"),
       status: x.status,
+      origin: originOf(x.source),
     });
   }
   for (const x of allergies) {
@@ -243,6 +252,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       text: normalizeText(`${x.name} ${x.reaction ?? ""} alergia alergico`),
       href: link.health("allergy"),
       status: x.severity,
+      origin: originOf(x.source),
     });
   }
   for (const x of surgeries) {
@@ -259,6 +269,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       detail: x.notes,
       text: normalizeText(`${x.name} ${x.notes ?? ""} ${x.institution?.name ?? ""} cirugia operacion`),
       href: link.health("surgery"),
+      origin: originOf(x.source),
     });
   }
   for (const x of hospitalizations) {
@@ -275,6 +286,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       detail: x.notes,
       text: normalizeText(`${x.reason} ${x.notes ?? ""} ${x.institution?.name ?? ""} internacion`),
       href: link.health("hospitalization"),
+      origin: originOf(x.source),
     });
   }
   for (const x of vaccinations) {
@@ -291,6 +303,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       detail: x.notes,
       text: normalizeText(`${x.name} ${x.dose ?? ""} vacuna vacunacion`),
       href: link.health("vaccination"),
+      origin: originOf(x.source),
     });
   }
   for (const x of family) {
@@ -307,6 +320,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       detail: x.notes,
       text: normalizeText(`${x.condition} ${x.relationship} ${x.notes ?? ""} antecedente familiar familia`),
       href: link.health("familyHistory"),
+      origin: originOf(x.source),
     });
   }
 

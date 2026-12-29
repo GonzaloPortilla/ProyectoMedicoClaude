@@ -105,7 +105,8 @@ Abrí http://localhost:3000. Si el puerto está ocupado (por ejemplo, por Postgr
 | `DOCUMENT_EXTRACTION` | No | `local` (por defecto) o `disabled`. Análisis automático de estudios. |
 | `OCR_PROVIDER` | No | `tesseract` (por defecto, OCR local en español, sin red) o `none`. |
 | `OCR_MAX_PAGES` | No | Páginas de un PDF escaneado que se leen con OCR (por defecto 3). |
-| `ASSISTANT_PROVIDER` | No | `local` (por defecto, sin servicios externos) o `anthropic` (redacta las respuestas con Claude; ver abajo). |
+| `ASSISTANT_PROVIDER` | No | `local` (por defecto, sin servicios externos) o `anthropic` (**experimental**: redacta las respuestas con Claude; ver abajo). |
+| `ASSISTANT_EXTERNAL_APPROVED` | Con `anthropic` en producción | Debe ser `true` para usar Claude en producción: declara que la revisión legal y de privacidad está completa. Sin esto, la app no arranca. |
 
 ## Cuentas demo
 
@@ -132,7 +133,9 @@ El guion completo de demostración está en [docs/DEMO.md](docs/DEMO.md).
 
 `docs/samples/` trae tres estudios ficticios: un PDF con texto (`laboratorio_noviembre.pdf`), una foto (`laboratorio_foto.jpg`) y un PDF escaneado (`laboratorio_escaneado.pdf`). Se regeneran con `npm run demo:samples`.
 
-## Asistente con Claude (opcional)
+## Asistente con Claude (experimental)
+
+> **Bloqueado para datos reales** hasta completar la revisión legal y de privacidad: en producción la app se niega a arrancar con `ASSISTANT_PROVIDER="anthropic"` salvo `ASSISTANT_EXTERNAL_APPROVED="true"`. Fuera de producción, usalo sólo con datos ficticios.
 
 Por defecto, "Preguntale a tu historial" funciona **sin servicios externos**: el servidor busca en los datos autorizados y arma la respuesta con sus fuentes. Para que Claude redacte las respuestas:
 
@@ -148,7 +151,7 @@ y en `.env`: `ASSISTANT_PROVIDER="anthropic"`. Se usa el modelo `claude-opus-5-6
 npm test
 ```
 
-Ejecuta 279 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
+Ejecuta 321 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
 
 Otros controles:
 

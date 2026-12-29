@@ -43,8 +43,16 @@ const SPECIALTY_CONCEPTS: Record<string, string[]> = {
 
 export type SummaryOptions = { specialty: string; period: SummaryPeriod; include: SummarySectionKey[] };
 
-export type SummaryLine = { text: string; detail: string | null; date: string | null; source: SourceRef | null };
-export type SummarySection = { key: string; title: string; lines: SummaryLine[]; empty: string };
+export type SummaryLine = { text: string; detail: string | null; date: string | null; source: SourceRef | null; origin: string };
+export type SummarySection = { key: string; title: string; lines: SummaryLine[]; empty: string; note?: string };
+
+/** De dónde viene cada dato: lo declarado por el paciente no es lo mismo que lo profesional. */
+export const ORIGIN_LABELS: Record<CorpusItem["origin"], string> = {
+  patient: "Declarado por el paciente",
+  professional: "Cargado por un profesional",
+  extracted: "Extraído de un documento y confirmado por el paciente",
+  system: "Generado por el sistema",
+};
 
 export type ConsultationSummary = {
   title: string;
@@ -61,7 +69,7 @@ export type ConsultationSummary = {
 const iso = (d: Date | null | undefined) => (d ? d.toISOString().slice(0, 10) : null);
 
 function line(item: CorpusItem, text?: string, detail?: string | null): SummaryLine {
-  return { text: text ?? item.title, detail: detail === undefined ? item.detail : detail, date: iso(item.date), source: toSourceRef(item) };
+  return { text: text ?? item.title, detail: detail === undefined ? item.detail : detail, date: iso(item.date), source: toSourceRef(item), origin: ORIGIN_LABELS[item.origin] };
 }
 
 export async function buildConsultationSummary(patientId: string, opts: SummaryOptions, now: Date = new Date()): Promise<ConsultationSummary> {
@@ -86,7 +94,9 @@ export async function buildConsultationSummary(patientId: string, opts: SummaryO
   if (include.has("medications")) {
     sections.push({
       key: "medications",
-      title: "Medicación actual",
+      // Sin fecha de finalización no se puede afirmar que una medicación siga vigente.
+      title: "Medicación registrada",
+      note: "Vitalia no registra fecha de finalización de los tratamientos: revisá cuáles siguen vigentes antes de la consulta.",
       lines: of("medication").map((m) => line(m, m.title, [m.detail, m.startedOn ? `desde el ${m.startedOn.toISOString().slice(0, 10).split("-").reverse().join("/")}` : null].filter(Boolean).join(" · ") || null)),
       empty: "No hay medicación registrada.",
     });
@@ -132,9 +142,13 @@ export async function buildConsultationSummary(patientId: string, opts: SummaryO
       const order = wanted?.length ? wanted : [];
       return (order.indexOf(a.conceptKey!) + 1 || 99) - (order.indexOf(b.conceptKey!) + 1 || 99) || a.title.localeCompare(b.title, "es");
     });
+    const pending = await db.medicalMeasurement.count({ where: { patientId, reviewStatus: "PENDING", ...(since ? { measuredOn: { gte: since } } : {}) } });
     sections.push({
       key: "labs",
       title: "Últimos resultados disponibles",
+      note:
+        "Sólo resultados confirmados por el paciente; los rangos de referencia son los informados por cada laboratorio." +
+        (pending ? ` Hay ${pending === 1 ? "1 resultado sin confirmar" : `${pending} resultados sin confirmar`} en el período que no se incluyen.` : ""),
       lines: ordered.map((m) => line(m, m.title, `${m.detail}${m.reference ? ` (referencia del laboratorio: ${m.reference})` : ""}`)),
       empty: "No hay resultados de laboratorio confirmados en el período elegido.",
     });
