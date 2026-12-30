@@ -22,7 +22,7 @@ export async function getPatientOverviewForDoctor(access: DoctorAccess) {
       : null,
     has("ALLERGIES") ? db.allergy.findMany({ where: { patientId: pid }, orderBy: { createdAt: "desc" } }) : null,
     has("CONDITIONS") ? db.condition.findMany({ where: { patientId: pid }, orderBy: [{ status: "asc" }, { createdAt: "desc" }] }) : null,
-    has("MEDICATIONS") ? db.medication.findMany({ where: { patientId: pid }, orderBy: { createdAt: "desc" } }) : null,
+    has("MEDICATIONS") ? db.medication.findMany({ where: { patientId: pid }, orderBy: [{ startedOn: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }], include: { institution: { select: { name: true } } } }) : null,
     has("FAMILY_HISTORY") ? db.familyHistory.findMany({ where: { patientId: pid }, orderBy: { createdAt: "desc" } }) : null,
   ]);
 

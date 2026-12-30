@@ -1,4 +1,5 @@
 import "server-only";
+import { MEDICATION_STATUS_LABELS, medicationDetail, medicationDose } from "@/features/medications/format";
 import { db } from "@/server/db";
 import { viewableCategories, viewableSections, type DoctorAccess } from "@/server/access/policy";
 import { normalizeText } from "@/lib/text";
@@ -45,13 +46,15 @@ export type CorpusItem = {
   reference?: string | null;
   /** Medicación / condición. */
   startedOn?: Date | null;
+  endedOn?: Date | null;
   status?: string | null;
   fileCount?: number;
   /** Quién aportó el dato: el paciente, un profesional, o extraído de un documento y confirmado. */
-  origin: "patient" | "professional" | "extracted" | "system";
+  origin: "patient" | "professional" | "extracted" | "system" | "institution";
 };
 
-const originOf = (source: string): CorpusItem["origin"] => (source === "DOCTOR" ? "professional" : source === "SYSTEM" ? "system" : "patient");
+const originOf = (source: string): CorpusItem["origin"] =>
+  source === "DOCTOR" ? "professional" : source === "SYSTEM" ? "system" : source === "DOCUMENT" ? "extracted" : source === "INSTITUTION" ? "institution" : "patient";
 
 const HEALTH_CATEGORY = { surgery: "cirugias", hospitalization: "internaciones", vaccination: "vacunas" } as const;
 
@@ -63,7 +66,7 @@ export function scopePermissions(scope: AssistantScope) {
 
 function hrefs(scope: AssistantScope) {
   if (scope.viewer === "patient") {
-    return { record: (id: string) => `/patient/documents/${id}`, health: (anchor: string) => `/patient/health#${anchor}` };
+    return { record: (id: string) => `/patient/documents/${id}`, health: (anchor: string) => (anchor === "medication" ? "/patient/medications" : `/patient/health#${anchor}`) };
   }
   const base = `/doctor/patients/${scope.patientId}`;
   return { record: (id: string) => `${base}/records/${id}`, health: () => base };
@@ -134,7 +137,7 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
             record: { select: { id: true, title: true, category: { select: { slug: true, name: true } }, institution: { select: { name: true } } } },
           },
         }),
-    canSection("MEDICATIONS") ? db.medication.findMany({ where: { patientId }, orderBy: { createdAt: "desc" } }) : [],
+    canSection("MEDICATIONS") ? db.medication.findMany({ where: { patientId }, orderBy: { createdAt: "desc" }, include: { institution: { select: { name: true } } } }) : [],
     canSection("CONDITIONS") ? db.condition.findMany({ where: { patientId }, orderBy: { createdAt: "desc" } }) : [],
     canSection("ALLERGIES") ? db.allergy.findMany({ where: { patientId }, orderBy: { createdAt: "desc" } }) : [],
     canCategory(HEALTH_CATEGORY.surgery) ? db.surgery.findMany({ where: { patientId }, include: { institution: { select: { name: true } } } }) : [],
@@ -210,12 +213,15 @@ export async function loadCorpus(scope: AssistantScope): Promise<CorpusItem[]> {
       categorySlug: null,
       categoryName: "Medicación",
       specialty: null,
-      institution: null,
-      professional: null,
-      detail: [x.dosage, x.frequency, x.notes].filter(Boolean).join(" · ") || null,
-      text: normalizeText(`${x.name} ${x.dosage ?? ""} ${x.frequency ?? ""} ${x.notes ?? ""} medicacion medicamento remedio`),
+      institution: x.institution?.name ?? null,
+      professional: x.professionalName,
+      // Sólo lo registrado (el documento fuente no se expone: puede ser de una categoría no autorizada).
+      detail: [medicationDetail(x), x.notes].filter(Boolean).join(" · ") || null,
+      text: normalizeText(`${x.name} ${x.activeIngredient ?? ""} ${medicationDose(x) ?? ""} ${x.frequency ?? ""} ${x.reason ?? ""} ${x.notes ?? ""} ${MEDICATION_STATUS_LABELS[x.status]} medicacion medicamento remedio`),
       href: link.health("medication"),
       startedOn: x.startedOn,
+      endedOn: x.endedOn,
+      status: x.status,
       origin: originOf(x.source),
     });
   }

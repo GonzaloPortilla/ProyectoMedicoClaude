@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { medicationDose } from "@/features/medications/format";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Droplet, FileText, HeartPulse, Inbox, Pill, Plus, MessageCircleQuestion, ShieldAlert, Share2, Siren, Sparkles, Star, UserRoundCheck } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -150,12 +151,12 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
                 )}
               </Stat>
               <Stat icon={Pill} label="Medicación actual">
-                {health.medications.length ? (
+                {health.medications.filter((m) => m.status === "ACTIVE").length ? (
                   <ul className="space-y-0.5">
-                    {health.medications.map((m) => (
+                    {health.medications.filter((m) => m.status === "ACTIVE").map((m) => (
                       <li key={m.id}>
                         <span className="font-medium">{m.name}</span>
-                        {m.dosage ? <span className="text-muted"> · {m.dosage}</span> : null}
+                        {medicationDose(m) ? <span className="text-muted"> · {medicationDose(m)}</span> : null}
                       </li>
                     ))}
                   </ul>

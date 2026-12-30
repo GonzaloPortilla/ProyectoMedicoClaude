@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { href: "/settings", label: "Datos personales" },
   { href: "/settings/security", label: "Seguridad" },
+  { href: "/settings/notifications", label: "Notificaciones" },
   { href: "/settings/privacy", label: "Privacidad" },
   { href: "/settings/activity", label: "Actividad" },
 ];

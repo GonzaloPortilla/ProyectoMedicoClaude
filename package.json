@@ -18,6 +18,7 @@
     "db:reset": "prisma migrate reset",
     "db:studio": "prisma studio",
     "audit:verify": "tsx scripts/audit-verify.ts",
+    "jobs:work": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/jobs-worker.ts",
     "jobs:expire-access": "tsx --conditions=react-server --tsconfig tsconfig.json scripts/expire-access.ts",
     "demo:reset": "tsx prisma/seed.ts --reset",
     "demo:samples": "tsx scripts/generate-samples.ts"

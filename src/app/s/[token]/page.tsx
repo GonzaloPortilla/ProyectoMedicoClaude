@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MedicationList } from "@/features/medications/components/medication-list";
 import { CalendarClock, ChevronRight, Lock, Paperclip } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
@@ -84,7 +85,7 @@ export default async function SharedPage({ params }: { params: Promise<{ token: 
       : null,
     overview.allergies ? { key: "allergies", title: "Alergias", body: <List items={overview.allergies.map((a) => ({ key: a.id, primary: a.name, secondary: a.reaction, badge: a.severity !== "UNKNOWN" ? SEVERITY_LABELS[a.severity] : null }))} /> } : null,
     overview.conditions ? { key: "conditions", title: "Antecedentes personales", body: <List items={overview.conditions.map((c) => ({ key: c.id, primary: c.name, secondary: c.status === "ACTIVE" ? "Activa" : "Resuelta" }))} /> } : null,
-    overview.medications ? { key: "medications", title: "Medicación registrada", body: <List items={overview.medications.map((m) => ({ key: m.id, primary: m.name, secondary: joinUnique([m.dosage, m.frequency]) || null }))} /> } : null,
+    overview.medications ? { key: "medications", title: "Medicación registrada", body: <MedicationList items={overview.medications} /> } : null,
     overview.familyHistory ? { key: "family", title: "Antecedentes familiares", body: <List items={overview.familyHistory.map((f) => ({ key: f.id, primary: f.condition, secondary: f.relationship }))} /> } : null,
   ].filter((x): x is { key: string; title: string; body: React.JSX.Element } => !!x);
 

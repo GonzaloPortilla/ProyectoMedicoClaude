@@ -366,10 +366,14 @@ async function seedMartin(userId: string, sofiaId: string) {
       { ...meta, name: "Asma infantil", status: "RESOLVED" },
     ],
   });
+  // Fase 9: medicación con estados, dosis estructurada, horarios y motivo (la receta se vincula más abajo).
   await db.medication.createMany({
     data: [
-      { ...meta, name: "Enalapril", dosage: "10 mg", frequency: "Cada 12 horas", startedOn: d("2021-06-15") },
-      { ...meta, name: "Atorvastatina", dosage: "20 mg", frequency: "Una vez por día, a la noche", startedOn: d("2026-04-10") },
+      { ...meta, name: "Enalapril", activeIngredient: "Enalapril", doseAmount: 10, doseUnit: "mg", frequency: "Cada 12 horas", scheduleTimes: ["09:00", "21:00"], startedOn: d("2021-06-15"), status: "ACTIVE", reason: "Hipertensión arterial", professionalName: "Dra. Sofía Ramos", institutionId: central.id },
+      { ...meta, name: "Atorvastatina", activeIngredient: "Atorvastatina", doseAmount: 20, doseUnit: "mg", frequency: "Una vez por día, a la noche", scheduleTimes: ["22:00"], startedOn: d("2026-04-10"), status: "ACTIVE", reason: "Colesterol elevado", professionalName: "Dra. Sofía Ramos" },
+      { ...meta, name: "Ibuprofeno", activeIngredient: "Ibuprofeno", doseAmount: 400, doseUnit: "mg", frequency: "Cada 8 horas, 5 días", startedOn: d("2025-11-02"), endedOn: d("2025-11-07"), status: "COMPLETED", statusChangedAt: d("2025-11-07"), reason: "Dolor lumbar" },
+      { ...meta, name: "Losartán", activeIngredient: "Losartán potásico", doseAmount: 50, doseUnit: "mg", frequency: "Una vez por día", startedOn: d("2021-02-01"), endedOn: d("2021-06-14"), status: "SUSPENDED", statusChangedAt: d("2021-06-14"), reason: "Hipertensión arterial", notes: "Reemplazado por enalapril por indicación médica." },
+      { ...meta, name: "Salbutamol (aerosol)", status: "HISTORICAL", reason: "Asma infantil", notes: "Usado en la infancia; sin fechas precisas." },
     ],
   });
   await db.surgery.create({ data: { ...meta, name: "Apendicectomía", performedOn: d("2015-03-10"), institutionId: central.id } });
@@ -556,6 +560,51 @@ async function seedMartin(userId: string, sofiaId: string) {
     await audit({ ...base, action: "RECORD_CREATED", actorType: "PATIENT", actorUserId: userId, resourceType: "MEDICAL_RECORD", resourceId: c.record.id, createdAt: at(c.r.date, "18:30"), metadata: { categorySlug: c.r.category, occurredOn: c.r.date, fileCount: c.r.file ? 1 : 0 } });
   }
   await audit({ ...base, action: "LOGIN_SUCCEEDED", actorType: "PATIENT", actorUserId: userId, resourceType: "USER", resourceId: userId, createdAt: new Date(Date.now() - 2 * DAY), ip: "190.12.34.0", userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/604.1", metadata: { method: "password" } });
+  await seedBetweenVisits(userId, p, central.id);
+}
+
+/** Fase 9: la receta como documento fuente, recordatorios, agenda y mediciones manuales de Martín. */
+async function seedBetweenVisits(userId: string, p: string, centralId: string) {
+  const receta = await db.medicalRecord.findFirst({ where: { patientId: p, title: { startsWith: "Receta: atorvastatina" } }, select: { id: true } });
+  if (receta) await db.medication.updateMany({ where: { patientId: p, name: "Atorvastatina" }, data: { sourceRecordId: receta.id } });
+
+  const enalapril = await db.medication.findFirstOrThrow({ where: { patientId: p, name: "Enalapril" } });
+  const atorva = await db.medication.findFirstOrThrow({ where: { patientId: p, name: "Atorvastatina" } });
+  const now = new Date();
+  const todayAr = new Date(Date.UTC(new Date(now.getTime() - 3 * 3600e3).getUTCFullYear(), new Date(now.getTime() - 3 * 3600e3).getUTCMonth(), new Date(now.getTime() - 3 * 3600e3).getUTCDate()));
+  const next = (hhmm: string) => {
+    const [h, m] = hhmm.split(":").map(Number) as [number, number];
+    const t = new Date(todayAr.getTime() + (h + 3) * 3600e3 + m * 60e3);
+    return t > now ? t : new Date(t.getTime() + DAY);
+  };
+  await db.reminder.createMany({
+    data: [
+      { patientId: p, userId, type: "MEDICATION", title: "Enalapril", medicationId: enalapril.id, frequency: "DAILY", timeOfDay: "09:00", startDate: todayAr, nextRunAt: next("09:00") },
+      { patientId: p, userId, type: "MEDICATION", title: "Atorvastatina", medicationId: atorva.id, frequency: "DAILY", timeOfDay: "22:00", startDate: todayAr, nextRunAt: next("22:00") },
+    ],
+  });
+
+  // Agenda: una consulta próxima (con aviso el día anterior), un estudio programado y un control.
+  const inDays = (n: number) => new Date(todayAr.getTime() + n * DAY);
+  const consulta = await db.healthEvent.create({ data: { patientId: p, type: "APPOINTMENT", title: "Consulta con clínica médica", date: inDays(9), time: "10:30", professionalName: "Dra. Sofía Ramos", institutionId: centralId, notes: "Llevar el último análisis." } });
+  await db.reminder.create({ data: { patientId: p, userId, type: "APPOINTMENT", title: "Consulta con clínica médica", eventId: consulta.id, frequency: "ONCE", timeOfDay: "19:00", startDate: inDays(8), nextRunAt: new Date(inDays(8).getTime() + 22 * 3600e3) } });
+  await db.healthEvent.create({ data: { patientId: p, type: "STUDY", title: "Ecocardiograma Doppler", date: inDays(23), time: "08:15", institutionId: centralId } });
+  await db.healthEvent.create({ data: { patientId: p, type: "CHECKUP", title: "Control cardiológico", date: d("2027-02-01"), precision: "MONTH", professionalName: "Dr. Juan Pérez" } });
+
+  // Mediciones manuales (presión, peso, glucemia capilar): marcadas como ingresadas por el paciente.
+  const bp = [[128, 82], [131, 85], [126, 80], [124, 79], [127, 81], [122, 78]];
+  const weights = [77.8, 77.4, 77.1, 76.9, 76.6, 76.5];
+  for (let i = 0; i < 6; i++) {
+    const when = new Date(now.getTime() - (5 - i) * 18 * DAY);
+    when.setUTCHours(11, 15, 0, 0);
+    await db.personalMetric.create({ data: { patientId: p, createdById: userId, type: "BLOOD_PRESSURE", value: bp[i]![0]!, value2: bp[i]![1]!, unit: "mmHg", measuredAt: when, note: i === 1 ? "Después de subir escaleras" : null } });
+    await db.personalMetric.create({ data: { patientId: p, createdById: userId, type: "WEIGHT", value: weights[i]!, unit: "kg", measuredAt: new Date(when.getTime() - 2 * 3600e3) } });
+  }
+  for (const [days, value] of [[60, 96], [35, 92], [12, 99]] as const) {
+    const when = new Date(now.getTime() - days * DAY);
+    when.setUTCHours(10, 40, 0, 0);
+    await db.personalMetric.create({ data: { patientId: p, createdById: userId, type: "GLUCOSE", value, unit: "mg/dL", measuredAt: when, note: "Glucómetro, en ayunas" } });
+  }
 }
 
 async function seedCarla(userId: string, juanId: string) {
@@ -565,7 +614,9 @@ async function seedCarla(userId: string, juanId: string) {
   const meta = { patientId: p, source: "PATIENT" as const, createdById: userId };
   await db.healthProfile.create({ data: { patientId: p, bloodType: "A_POS", heightCm: 164, weightKg: 61 } });
   await db.allergy.create({ data: { ...meta, name: "Ibuprofeno", severity: "MILD", reaction: "Erupción leve" } });
-  await db.medication.create({ data: { ...meta, name: "Levotiroxina", dosage: "50 mcg", frequency: "En ayunas" } });
+  await db.medication.create({ data: { ...meta, name: "Levotiroxina", activeIngredient: "Levotiroxina sódica", doseAmount: 50, doseUnit: "mcg", frequency: "En ayunas", scheduleTimes: ["07:00"], startedOn: d("2020-03-15"), reason: "Hipotiroidismo" } });
+  // Indicada por su cardiólogo desde Vitalia (con el acceso que Carla le dio): procedencia "Indicado por médico".
+  await db.medication.create({ data: { patientId: p, source: "DOCTOR", createdById: juanId, name: "Bisoprolol", activeIngredient: "Bisoprolol", doseAmount: 2.5, doseUnit: "mg", frequency: "Una vez por día", startedOn: new Date(Date.now() - 2 * DAY), reason: "Extrasístoles", professionalName: "Dr. Juan Pérez" } });
   await db.condition.create({ data: { ...meta, name: "Hipotiroidismo", status: "ACTIVE", diagnosedOn: d("2020-03-01") } });
   await createDemoRecord(userId, p, { title: "Holter de 24 horas", date: "2026-09-21", category: "cardiologia", specialty: "Cardiología", institution: "Clínica Demo Córdoba", description: "Extrasístoles aisladas, sin arritmias significativas." });
   await createDemoRecord(userId, p, { title: "Ecografía abdominal", date: "2026-05-04", category: "diagnostico-por-imagenes", institution: "Clínica Demo Córdoba" });

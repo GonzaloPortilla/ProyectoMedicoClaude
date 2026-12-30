@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, BadgeCheck, CalendarClock, Settings, FileText, ClipboardList, Columns2, Link2, HeartPulse, House, LayoutDashboard, LineChart, MessageCircleQuestion, Star, Search, Siren, Stethoscope, UserRound, UserRoundCheck, Users } from "lucide-react";
+import { Activity, BadgeCheck, Bell, BellRing, CalendarDays, FolderInput, Gauge, Pill, CalendarClock, Settings, FileText, ClipboardList, Columns2, Link2, HeartPulse, House, LayoutDashboard, LineChart, MessageCircleQuestion, Star, Search, Siren, Stethoscope, UserRound, UserRoundCheck, Users } from "lucide-react";
 import type { NavIcon, NavItem, NavSection } from "@/components/shell/nav-config";
 import { cn } from "@/lib/utils";
 
@@ -27,6 +27,12 @@ export const NAV_ICONS: Record<NavIcon, typeof House> = {
   compare: Columns2,
   highlights: Star,
   share: Link2,
+  medications: Pill,
+  reminders: BellRing,
+  calendar: CalendarDays,
+  metrics: Gauge,
+  imports: FolderInput,
+  notifications: Bell,
 };
 
 export function useIsActive() {
@@ -37,7 +43,7 @@ export function useIsActive() {
   };
 }
 
-export function SidebarNav({ sections }: { sections: NavSection[] }) {
+export function SidebarNav({ sections, badges = {} }: { sections: NavSection[]; badges?: Partial<Record<NonNullable<NavItem["badge"]>, number>> }) {
   const isActive = useIsActive();
   return (
     <nav aria-label="Navegación principal" className="space-y-6">
@@ -60,6 +66,11 @@ export function SidebarNav({ sections }: { sections: NavSection[] }) {
                   >
                     <Icon className={cn("size-4", active ? "text-brand-600" : "text-muted")} />
                     {item.label}
+                    {item.badge && badges[item.badge] ? (
+                      <span className="ml-auto min-w-5 rounded-full bg-brand-600 px-1.5 text-center text-[11px] leading-5 font-semibold text-white tabular-nums" aria-label={`${badges[item.badge]} sin leer`}>
+                        {badges[item.badge]! > 99 ? "99+" : badges[item.badge]}
+                      </span>
+                    ) : null}
                   </Link>
                 </li>
               );

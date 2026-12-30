@@ -76,6 +76,16 @@ Usá **dos ventanas**: una normal (paciente) y otra de incógnito (médico). La 
 35. Martín → **Accesos compartidos** → *Enlace y QR*: la actividad muestra la apertura, el estudio visto y el documento abierto. **Revocar** → en la otra ventana, recargá: «El paciente revocó este acceso», y el documento deja de abrirse.
 36. **Emergencia**: elegí qué mostrar, confirmá el aviso y **Activá el QR**. Abrí su enlace sin sesión: sólo la ficha (nunca estudios ni documentos). **Regenerá** el QR: el anterior deja de funcionar.
 
+## 9. Entre consultas (Fase 9)
+
+37. Martín → **Medicación**: pestañas *Actual / Finalizada / Suspendida / Histórica*. Enalapril «10 mg · Cada 12 horas · 09:00 y 21:00», con su origen («Declarado por el paciente») y la receta de atorvastatina como documento fuente. **Agregar medicación** (nombre comercial, principio activo, dosis, unidad, horarios, motivo…). En una, *Registrar un cambio de estado* → Suspendido: sus recordatorios se apagan solos.
+38. Entrá como Carla: el **Bisoprolol** figura «Indicado por un médico»; ella no lo puede editar ni borrar, sólo registrar que lo terminó.
+39. **Recordatorios**: «Enalapril 10 mg — 09:00». Desactivalo y activalo con el interruptor. **Nuevo recordatorio** para un control o un estudio. Los textos recuerdan; nunca dicen «tomá otra dosis» ni «dejá de tomarlo».
+40. **Agenda**: la consulta con clínica médica (con aviso el día anterior), el ecocardiograma y «Control cardiológico — En febrero de 2027». **Agregar** → Control → *Sólo el mes*. La app no recomienda cuándo controlarse.
+41. **Mis mediciones**: registrá una glucemia o una presión («Ingresado manualmente por el paciente»). Probá 80/120: la valida. **Evolución → Glucemia**: laboratorio (●, línea continua) y manual (○, punteada) en el mismo gráfico pero diferenciados, y en tablas separadas. *Presión arterial* y *Peso* aparecen como indicadores «Manual».
+42. **Importar estudios** → **Nueva importación**: arrastrá varios archivos de `docs/samples/` y uno que no sea PDF/imagen. «Subiendo 3 de 6…», luego «Procesando X de N» y al final «N procesados · N necesitan revisión · 1 falló». El archivo roto no frena a los demás. En el historial: «Importación dd/mm/aaaa — N documentos».
+43. **Notificaciones** (campana): «Terminamos de procesar tu importación», «Dr. Pérez solicitó acceso…» (si pediste acceso con el código), vencimientos de accesos. **Configuración → Notificaciones**: categorías, aviso de vencimiento, email opcional (apagado por defecto, genérico y con tope diario).
+
 ## Extras (si hay tiempo)
 
 - **Administración**: `admin@demo.local` → *Médicos* → aprobá o rechazá a la Dra. Laura Gómez (el rechazo exige un motivo). El administrador **no** puede ver información médica.

@@ -1,6 +1,5 @@
 "use server";
 
-import { after } from "next/server";
 import { createHash } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -12,7 +11,7 @@ import { createRecord, listActiveCategories } from "@/server/medical/records";
 import { MAX_FILE_BYTES } from "@/server/files/validation";
 import { analyzeMetadata, findDates } from "@/server/documents/analysis/metadata";
 import { findDuplicateFile } from "@/server/documents/duplicates";
-import { processDocumentSafely } from "@/server/documents/process";
+import { enqueueDocumentProcessing } from "@/server/jobs/queue";
 import { confirmDocumentDetails, requestAnalysis, reviewMeasurements, updateMeasurement } from "@/server/documents/review";
 import { documentDetailsSchema, measurementEditSchema, SHA256_RE } from "@/features/documents/schemas";
 import { parseDateOnly } from "@/lib/text";
@@ -78,7 +77,7 @@ export const uploadDocumentAction = withFormErrors("uploadDocumentAction", async
   );
   if (!result.ok) return { status: "error", ...(result.field === "file" ? { fieldErrors: { file: [result.error] } } : { message: result.error }) };
   const fileId = result.data.fileId;
-  if (fileId) after(() => processDocumentSafely(fileId));
+  if (fileId) await enqueueDocumentProcessing(fileId, ctx.patientId);
   revalidatePath("/patient", "layout");
   redirect(`/patient/documents/${result.data.recordId}/review`);
 });
@@ -135,7 +134,7 @@ export async function analyzeRecordAction(formData: FormData): Promise<void> {
   const recordId = formData.get("recordId");
   if (typeof recordId !== "string" || recordId.length > 64) redirect("/patient/documents");
   const fileId = await requestAnalysis(ctx.patientId, recordId);
-  if (fileId) after(() => processDocumentSafely(fileId));
+  if (fileId) await enqueueDocumentProcessing(fileId, ctx.patientId);
   revalidatePath("/patient", "layout");
   redirect(`/patient/documents/${recordId}/review`);
 }

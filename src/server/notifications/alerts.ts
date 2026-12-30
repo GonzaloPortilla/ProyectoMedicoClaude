@@ -1,0 +1,46 @@
+import "server-only";
+import { db } from "@/server/db";
+import { DEFAULT_PREFERENCES, notify } from "@/server/notifications/notify";
+
+/**
+ * Avisos de vencimiento de accesos (enlaces temporales y accesos de médicos).
+ * Cada acceso se avisa UNA vez (clave de deduplicación), con la anticipación que eligió el paciente.
+ */
+const MAX_LEAD_MS = 24 * 3600_000;
+
+function inWords(ms: number) {
+  const min = Math.max(1, Math.round(ms / 60_000));
+  if (min < 60) return `dentro de ${min} minuto${min === 1 ? "" : "s"}`;
+  const h = Math.round(min / 60);
+  return h === 1 ? "dentro de una hora" : `dentro de ${h} horas`;
+}
+
+export async function runAccessExpiryAlerts(now: Date = new Date()): Promise<number> {
+  const horizon = new Date(now.getTime() + MAX_LEAD_MS);
+  const [links, grants] = await Promise.all([
+    db.shareLink.findMany({
+      where: { revokedAt: null, expiresAt: { gt: now, lte: horizon } },
+      select: { id: true, label: true, expiresAt: true, patient: { select: { userId: true, user: { select: { notificationPreference: { select: { accessExpiryLeadMinutes: true } } } } } } },
+    }),
+    db.accessGrant.findMany({
+      where: { status: "ACTIVE", revokedAt: null, expiresAt: { gt: now, lte: horizon } },
+      select: { id: true, expiresAt: true, doctor: { select: { firstName: true, lastName: true } }, patient: { select: { userId: true, user: { select: { notificationPreference: { select: { accessExpiryLeadMinutes: true } } } } } } },
+    }),
+  ]);
+  const lead = (p: { user: { notificationPreference: { accessExpiryLeadMinutes: number } | null } }) => (p.user.notificationPreference?.accessExpiryLeadMinutes ?? DEFAULT_PREFERENCES.accessExpiryLeadMinutes) * 60_000;
+  let sent = 0;
+  for (const l of links) {
+    const left = l.expiresAt.getTime() - now.getTime();
+    if (left > lead(l.patient)) continue;
+    const name = l.label ? ` «${l.label}»` : "";
+    const n = await notify(l.patient.userId, "access", { type: "ACCESS_EXPIRING", title: `Tu acceso temporal${name} vence ${inWords(left)}.`, href: `/patient/share/${l.id}`, dedupeKey: `share-expiry:${l.id}` }, now);
+    if (n) sent++;
+  }
+  for (const g of grants) {
+    const left = g.expiresAt!.getTime() - now.getTime();
+    if (left > lead(g.patient)) continue;
+    const n = await notify(g.patient.userId, "access", { type: "ACCESS_EXPIRING", title: `El acceso de ${g.doctor.firstName} ${g.doctor.lastName} a tu información vence ${inWords(left)}.`, href: "/patient/doctors", dedupeKey: `grant-expiry:${g.id}` }, now);
+    if (n) sent++;
+  }
+  return sent;
+}

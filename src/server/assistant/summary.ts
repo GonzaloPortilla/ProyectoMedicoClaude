@@ -1,4 +1,5 @@
 import "server-only";
+import { MEDICATION_STATUS_LABELS } from "@/features/medications/format";
 import { db } from "@/server/db";
 import { loadCorpus, type AssistantScope, type CorpusItem } from "@/server/assistant/corpus";
 import { toSourceRef, type SourceRef } from "@/server/assistant/assistant";
@@ -52,6 +53,7 @@ export const ORIGIN_LABELS: Record<CorpusItem["origin"], string> = {
   professional: "Cargado por un profesional",
   extracted: "Extraído de un documento y confirmado por el paciente",
   system: "Generado por el sistema",
+  institution: "Importado de institución",
 };
 
 export type ConsultationSummary = {
@@ -92,14 +94,27 @@ export async function buildConsultationSummary(patientId: string, opts: SummaryO
   const sections: SummarySection[] = [];
 
   if (include.has("medications")) {
+    const dmy = (d: Date) => d.toISOString().slice(0, 10).split("-").reverse().join("/");
+    const meds = of("medication");
+    const current = meds.filter((m) => m.status === "ACTIVE");
+    const previous = meds.filter((m) => m.status !== "ACTIVE");
     sections.push({
       key: "medications",
-      // Sin fecha de finalización no se puede afirmar que una medicación siga vigente.
-      title: "Medicación registrada",
-      note: "Vitalia no registra fecha de finalización de los tratamientos: revisá cuáles siguen vigentes antes de la consulta.",
-      lines: of("medication").map((m) => line(m, m.title, [m.detail, m.startedOn ? `desde el ${m.startedOn.toISOString().slice(0, 10).split("-").reverse().join("/")}` : null].filter(Boolean).join(" · ") || null)),
-      empty: "No hay medicación registrada.",
+      title: "Medicación actual",
+      note: "Según lo registrado en Vitalia. Confirmá con tu médico cualquier cambio.",
+      lines: current.map((m) => line(m, m.title, [m.detail, m.startedOn ? `desde el ${dmy(m.startedOn)}` : null, m.endedOn ? `hasta el ${dmy(m.endedOn)} (fecha prevista)` : null].filter(Boolean).join(" · ") || null)),
+      empty: "No hay medicación actual registrada.",
     });
+    if (previous.length) {
+      sections.push({
+        key: "medications-previous",
+        title: "Medicación anterior",
+        lines: previous.map((m) =>
+          line(m, m.title, [MEDICATION_STATUS_LABELS[m.status as keyof typeof MEDICATION_STATUS_LABELS] ?? null, m.detail, m.startedOn ? `desde el ${dmy(m.startedOn)}` : null, m.endedOn ? `hasta el ${dmy(m.endedOn)}` : null].filter(Boolean).join(" · ") || null),
+        ),
+        empty: "",
+      });
+    }
   }
   if (include.has("allergies")) {
     sections.push({ key: "allergies", title: "Alergias", lines: of("allergy").map((a) => line(a)), empty: "No hay alergias registradas." });

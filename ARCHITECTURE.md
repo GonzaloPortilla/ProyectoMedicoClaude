@@ -186,6 +186,16 @@ Profesional abre /s/<token> ─▶ resolveShareToken (en CADA request: vigente, 
 - **QR de emergencia** (`/e/<token>`): opcional, se activa con confirmación explícita, muestra sólo lo elegido de la ficha (nunca estudios, historial ni documentos) y se invalida al desactivar o regenerar.
 - **Encabezados**: `no-store`, `X-Robots-Tag: noindex` y `Referrer-Policy: no-referrer` en las rutas con token.
 
+## Entre consultas (Fase 9)
+
+- **Cola de trabajos** (`src/server/jobs/`): tabla `jobs` en la misma PostgreSQL, sin infraestructura nueva. `enqueueJob` (con `dedupeKey`), `claimJobs` (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`), reintentos con espera 30 s · 4ⁿ⁻¹, trabajos trabados (> 10 min) se vuelven a tomar. El worker arranca dentro del servidor de Next desde `src/instrumentation.ts` (salvo `JOBS_WORKER=off`) o como proceso aparte con `npm run jobs:work`. Tipos: `document.process` (OCR + extracción, antes `after()`), `reminders.tick` (cada minuto) y `alerts.access-expiry` (cada 5 minutos).
+- **Medicación** (`src/server/medical/medications.ts`): estados, procedencia fijada en el servidor, documento fuente; al dejar de ser actual apaga sus recordatorios.
+- **Recordatorios** (`src/server/reminders/`): horarios puros en hora de Argentina (`schedule.ts`), texto fijo (`src/features/reminders/text.ts`), `runDueReminders` idempotente.
+- **Notificaciones** (`src/server/notifications/`): `notify()` aplica preferencias, deduplica y, si el usuario lo pidió, manda un email genérico con tope diario. Las crean el procesamiento de estudios, la importación (una sola al terminar), las solicitudes de acceso, los recordatorios y los avisos de vencimiento.
+- **Importación masiva** (`src/server/imports/`): el navegador sube los archivos de a uno (server action por archivo), cada uno con su estado; el resumen se calcula a partir de la extracción de cada documento.
+- **Métricas personales** (`src/server/metrics/`, `src/features/metrics/`): tabla propia; Evolución las suma como indicadores `manual:TIPO` o superpuestas (glucemia) con otro trazo y en una tabla aparte.
+- **Agenda** (`src/server/calendar/`): eventos del paciente (fecha exacta o sólo mes), próximos recordatorios y vencimientos de accesos.
+
 ## Autenticación y sesiones
 
 - Contraseñas con **Argon2id** (parámetros OWASP) y re-hash automático.

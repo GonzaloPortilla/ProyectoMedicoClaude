@@ -137,6 +137,19 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
   - QR de emergencia: desactivado por defecto, activación con confirmación explícita del aviso, muestra sólo lo elegido; desactivar o regenerar invalida el anterior; cada apertura queda auditada; límite por IP.
 - **Residual**: quien tenga el enlace (y el PIN, si lo hay) ve lo compartido hasta que venza o se revoque; lo ya descargado no se puede recuperar. El límite por IP vive en memoria (con varias instancias, usar Redis); el bloqueo por enlace sí está en la base. El QR de emergencia es público por diseño.
 
+### 4.14 Recordatorios, notificaciones, importación y cola (Fase 9)
+- **Escenario**: la app sugiere cambios de tratamiento; un paciente marca algo como «indicado por médico»; ve o modifica recordatorios, importaciones o mediciones de otro; un email filtra datos de salud; la app manda spam; un archivo roto frena una importación; un trabajo pesado bloquea requests; dos workers duplican avisos.
+- **Mitigaciones**:
+  - Textos de recordatorio fijos («Enalapril 10 mg — 09:00»): nunca «tomá otra dosis» ni «dejá de tomarlo» (test dedicado). La agenda no recomienda cuándo controlarse.
+  - La procedencia la fija el servidor; lo indicado por un médico no lo puede editar ni borrar el paciente, sólo registrar su estado.
+  - Todo filtrado por `patientId` en el servidor; documento fuente y registros importados validados además por trigger.
+  - Email **apagado por defecto**, genérico («Tenés una notificación nueva»), sin datos clínicos, máximo 5 por día; categorías desactivables; deduplicación por clave.
+  - `href` de notificaciones sólo internos (se valida al abrir).
+  - Importación: cada archivo se valida y guarda por separado (tamaño, tipo real, duplicado); un error queda en ese archivo. Los resultados detectados nunca se confirman solos.
+  - Cola: el procesamiento sale de la request; payloads sólo con ids; `lastError` sin datos del paciente; reintentos con espera; trabajos trabados se recuperan; periódicos deduplicados por minuto.
+  - Métricas manuales en tabla aparte; nunca entran a la serie de laboratorio ni al asistente como resultado; médicos e invitados no las ven.
+- **Residual**: los recordatorios dependen de que el worker esté corriendo (un aviso perdido hace más de 6 h no se manda tarde). El email depende del proveedor configurado.
+
 ## 5. Auditoría
 
 - **Qué se registra**: inicio de sesión (exitoso, fallido, bloqueado), cierre de sesión, sesiones cerradas, MFA (activación, desactivación, fallos, códigos de recuperación), contraseñas (cambio, pedido y uso de recuperación), verificación de email, registro, cambios de perfil (**nombres de campos, nunca valores**), alta y baja de registros, visualización y descarga de archivos, vistas del médico, códigos de vinculación, solicitudes, aceptaciones (recursos y vencimiento), rechazos, revocaciones, vencimientos, accesos denegados, informes (creación y corrección con versión anterior y nueva), decisiones de administración y exportación de datos. Fase 6: análisis automático de un estudio (método y **cantidad** de resultados, o el código de error), confirmación de datos del estudio, revisión de resultados (conteos de confirmados, descartados y corregidos) y consultas de Evolución por parte de médicos. Fase 7: preguntas al asistente y búsquedas de médicos (tipo, estado, cantidad de fuentes, proveedor y el acceso usado), resúmenes generados o descargados (especialidad, período y secciones), comparaciones y cambios de destacados. **Nunca** se registran valores, nombres de parámetros, texto extraído, ni el texto de las preguntas o respuestas.
@@ -184,6 +197,8 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 - `tests/integration/sharing.test.ts`: token inválido, vencido y revocado; enlaces de archivo tras revocar; firma manipulada; PIN incorrecto, bloqueo por fuerza bruta y revocación automática; sesión del invitado no falsificable; categoría y documento no compartidos; datos de otro paciente; QR antiguo tras regenerar o desactivar; ficha de emergencia sin estudios ni documentos; auditoría.
 - `tests/integration/assistant-audit.test.ts` (cierre de Fase 7): aislamiento en búsqueda, asistente, resumen, comparación y destacados; revocación durante la redacción; enlaces firmados tras revocar; `no-store`; ausencia de cachés; preguntas indirectas y maliciosas; prompt injection en documentos; fuentes reales, propias y autorizadas; respuestas sin respaldo; distinciones del resumen; equivalencia conservadora en la comparación; el buscador anterior sin uso.
 - `tests/unit/assistant.test.ts`: interpretación de consultas, límites (no diagnosticar, recetar, dosis, síntomas, suspender), respuestas con fuentes, contexto con referencias opacas y PDF.
+- `tests/integration/between-visits.test.ts` (Fase 9): medicación (estados, fechas, procedencia, documento fuente de otro paciente rechazado por servicio y trigger), recordatorios (idempotencia, avisos perdidos, apagado al cambiar la medicación, preferencias), cola (SKIP LOCKED, deduplicación, reintentos y FALLIDO, trabajos trabados, periódicos únicos), importación con archivos vacíos, inválidos y duplicados y una falla de procesamiento aislada, métricas manuales separadas, notificaciones (deduplicación, email opcional con tope, solicitudes de acceso, vencimientos), agenda y aislamiento entre pacientes en todo.
+- `tests/unit/between-visits.test.ts`: horarios en hora de Argentina, textos sin sugerencias de tratamiento, formato de dosis, estados y orígenes, validación de métricas y esquemas.
 - `tests/unit/security-crypto.test.ts` y `file-sanitize.test.ts`: TOTP con los vectores de la RFC 6238, cifrado, firmas, IP anonimizada, EXIF/GPS.
 
 ## 9. Reporte de vulnerabilidades

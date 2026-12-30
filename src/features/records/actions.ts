@@ -9,10 +9,9 @@ import { authorizePatient } from "@/server/patient/context";
 import { createRecord, deleteRecord } from "@/server/medical/records";
 import { MAX_FILE_BYTES } from "@/server/files/validation";
 import { requestContext } from "@/server/audit/request";
-import { after } from "next/server";
 import { createHash } from "node:crypto";
 import { findDuplicateFile } from "@/server/documents/duplicates";
-import { processDocumentSafely } from "@/server/documents/process";
+import { enqueueDocumentProcessing } from "@/server/jobs/queue";
 
 const FORBIDDEN: FormState = { status: "error", message: "No tenés permiso para realizar esta acción." };
 
@@ -45,7 +44,7 @@ export const createRecordAction = withFormErrors("createRecordAction", async (_p
     return { status: "error", values, ...(result.field ? { fieldErrors: { [result.field]: [result.error] } } : { message: result.error }) };
   }
   const fileId = result.data.fileId;
-  if (fileId) after(() => processDocumentSafely(fileId));
+  if (fileId) await enqueueDocumentProcessing(fileId, ctx.patientId);
   revalidatePath("/patient", "layout");
   redirect(`/patient/documents/${result.data.recordId}?created=1`);
 });

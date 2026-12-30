@@ -1,4 +1,5 @@
 import "server-only";
+import { medicationDetail } from "@/features/medications/format";
 import { db } from "@/server/db";
 import { env } from "@/server/env";
 import { audit, type AuditContext } from "@/server/audit/log";
@@ -62,7 +63,8 @@ export async function resolveEmergencyToken(token: unknown, ctx: AuditContext = 
       healthProfile: { select: { bloodType: true } },
       allergies: p.showAllergies ? { orderBy: { severity: "desc" }, select: { name: true, severity: true, reaction: true } } : false,
       conditions: p.showConditions ? { where: { status: "ACTIVE" }, select: { name: true } } : false,
-      medications: p.showMedications ? { select: { name: true, dosage: true, frequency: true } } : false,
+      // Sólo la medicación ACTUAL (lo finalizado o suspendido no es "medicación relevante" hoy).
+      medications: p.showMedications ? { where: { status: "ACTIVE" }, select: { name: true, dosage: true, doseAmount: true, doseUnit: true, frequency: true, scheduleTimes: true } } : false,
       emergencyContacts: p.showEmergencyContacts ? { select: { name: true, relationship: true, phone: true } } : false,
     },
   });
@@ -78,7 +80,7 @@ export async function resolveEmergencyToken(token: unknown, ctx: AuditContext = 
     bloodType: p.showBloodType ? (patient.healthProfile?.bloodType ?? null) : undefined,
     allergies: p.showAllergies ? (patient.allergies ?? []) : null,
     conditions: p.showConditions ? (patient.conditions ?? []).map((c) => c.name) : null,
-    medications: p.showMedications ? (patient.medications ?? []).map((m) => ({ name: m.name, detail: [m.dosage, m.frequency].filter(Boolean).join(" · ") || null })) : null,
+    medications: p.showMedications ? (patient.medications ?? []).map((m) => ({ name: m.name, detail: medicationDetail(m) })) : null,
     contacts: p.showEmergencyContacts ? (patient.emergencyContacts ?? []) : null,
     notes: p.additionalNotes,
   };

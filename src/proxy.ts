@@ -10,7 +10,7 @@ import { SESSION_COOKIE } from "@/lib/cookie-names";
  *    renderizar. NO es la barrera de seguridad: la validación real ocurre en el servidor
  *    (layouts, páginas, server actions y route handlers vía src/server/auth/dal.ts).
  */
-const PROTECTED = ["/dashboard", "/patient", "/doctor", "/admin", "/settings"];
+const PROTECTED = ["/dashboard", "/patient", "/doctor", "/admin", "/settings", "/notifications"];
 /** Rutas públicas con token en la URL (Fase 8): sin sesión, pero con datos de salud. */
 const TOKENIZED = ["/s/", "/e/"];
 

@@ -1,7 +1,20 @@
 import Link from "next/link";
 import { ExternalLink, FileText } from "lucide-react";
 import { Card, CardBody, CardHeader } from "@/components/ui/card";
-import { EvolutionChart, type ChartPoint } from "@/features/documents/components/evolution-chart";
+import { EvolutionChart, type ChartPoint, type ManualSeries } from "@/features/documents/components/evolution-chart";
+import { Badge } from "@/components/ui/badge";
+import { MANUAL_LABEL } from "@/features/metrics/config";
+
+/** Mediciones ingresadas por el paciente (sólo en su propia vista): nunca se mezclan con laboratorio. */
+export type ManualData = {
+  label: string;
+  unit: string;
+  firstLabel?: string;
+  secondLabel?: string;
+  rows: { id: string; date: Date; value: number; value2: number | null; display: string; note: string | null }[];
+};
+
+export type EvolutionIndicator = IndicatorSummary & { manual?: boolean };
 import { IndicatorSelect } from "@/features/documents/components/indicator-select";
 import { methodShort, num, rangeNote, referenceLabel } from "@/features/documents/format";
 import type { IndicatorSummary, SeriesPoint } from "@/server/documents/measurements";
@@ -19,9 +32,11 @@ export function EvolutionView({
   recordHref,
   fileHref,
   viewer,
+  manual = null,
 }: {
-  indicators: IndicatorSummary[];
-  selected: IndicatorSummary;
+  indicators: EvolutionIndicator[];
+  selected: EvolutionIndicator;
+  manual?: ManualData | null;
   series: SeriesPoint[];
   indicatorHref: (key: string) => string;
   recordHref: (recordId: string) => string;
@@ -38,6 +53,31 @@ export function EvolutionView({
   // Nombres originales distintos dentro de la misma serie (p. ej. "LDL calculado" y "LDL directo").
   const originalNames = [...new Set(series.map((p) => p.originalName.trim()))];
   const latestWithRange = [...chartSeries].reverse().find((p) => p.refLow !== null || p.refHigh !== null);
+  const fmtTime = (d: Date) => d.toLocaleString("es-AR", { timeZone: "America/Argentina/Buenos_Aires", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  // Las manuales se superponen sólo si están en la misma unidad que el laboratorio; si no, van sólo en su tabla.
+  const manualCompatible = !!manual && (chartSeries.length === 0 || (mainUnit ?? "") === manual.unit);
+  const manualSeries: ManualSeries[] =
+    manual && manualCompatible && manual.rows.length
+      ? [
+          {
+            key: "manual-1",
+            label: manual.secondLabel ? `${manual.firstLabel ?? "Valor"} — ${MANUAL_LABEL.toLowerCase()}` : `Manual — ${MANUAL_LABEL.toLowerCase()}`,
+            tone: "violet",
+            points: manual.rows.map((r) => ({ id: `m1-${r.id}`, date: r.date, value: r.value, href: null, outside: false, label: `${r.display} ${manual.unit} · ${fmtTime(r.date)} · ${MANUAL_LABEL}` })),
+          },
+          ...(manual.secondLabel
+            ? [
+                {
+                  key: "manual-2",
+                  label: `${manual.secondLabel} — ${MANUAL_LABEL.toLowerCase()}`,
+                  tone: "sky" as const,
+                  points: manual.rows.filter((r) => r.value2 !== null).map((r) => ({ id: `m2-${r.id}`, date: r.date, value: r.value2!, href: null, outside: false, label: `${r.display} ${manual.unit} · ${fmtTime(r.date)} · ${MANUAL_LABEL}` })),
+                },
+              ]
+            : []),
+        ]
+      : [];
+  const latestManual = manual?.rows[manual.rows.length - 1];
 
   const points: ChartPoint[] = chartSeries.map((p) => {
     const value = num(p.valueNumeric)!;
@@ -57,7 +97,7 @@ export function EvolutionView({
       <div className="lg:hidden">
         <IndicatorSelect
           selected={selected.key}
-          options={indicators.map((i) => ({ key: i.key, label: `${i.name} · ${i.count === 1 ? "1 resultado" : `${i.count} resultados`}`, href: indicatorHref(i.key) }))}
+          options={indicators.map((i) => ({ key: i.key, label: `${i.name}${i.manual ? " (manual)" : ""} · ${i.count === 1 ? "1 registro" : `${i.count} registros`}`, href: indicatorHref(i.key) }))}
         />
       </div>
       <nav aria-label="Indicadores" className="hidden min-w-0 lg:block">
@@ -74,7 +114,10 @@ export function EvolutionView({
                     active ? "bg-brand-50 text-brand-900 ring-brand-200" : "bg-surface text-ink ring-line hover:bg-ink/[0.03]",
                   )}
                 >
-                  <span className="block text-sm font-medium ">{i.name}</span>
+                  <span className="flex items-center gap-1.5 text-sm font-medium">
+                    {i.name}
+                    {i.manual ? <span className="rounded bg-violet-50 px-1.5 text-[10px] font-semibold tracking-wide text-violet-700 uppercase ring-1 ring-violet-100 ring-inset">Manual</span> : null}
+                  </span>
                   <span className="block text-xs whitespace-nowrap text-muted">
                     {i.lastValue}
                     {i.lastUnit ? ` ${i.lastUnit}` : ""} · {i.count === 1 ? "1 resultado" : `${i.count} resultados`}
@@ -90,11 +133,17 @@ export function EvolutionView({
         <Card>
           <CardHeader
             title={selected.name}
-            description={latest ? `Último: ${latest.valueText}${latest.unit ? ` ${latest.unit}` : ""} · ${formatDate(latest.measuredOn)} · ${series.length === 1 ? "1 resultado" : `${series.length} resultados`}` : undefined}
+            description={
+              latest
+                ? `Último de laboratorio: ${latest.valueText}${latest.unit ? ` ${latest.unit}` : ""} · ${formatDate(latest.measuredOn)} · ${series.length === 1 ? "1 resultado" : `${series.length} resultados`}${manual?.rows.length ? ` · ${manual.rows.length} manual${manual.rows.length === 1 ? "" : "es"}` : ""}`
+                : latestManual
+                  ? `Último: ${latestManual.display} ${manual!.unit} · ${fmtTime(latestManual.date)} · ${MANUAL_LABEL}`
+                  : undefined
+            }
           />
           <CardBody>
-            {points.length >= 1 ? (
-              <EvolutionChart points={points} unit={mainUnit || null} band={latestWithRange ? { low: num(latestWithRange.refLow), high: num(latestWithRange.refHigh) } : null} title={selected.name} />
+            {points.length >= 1 || manualSeries.length ? (
+              <EvolutionChart points={points} unit={mainUnit || manual?.unit || null} band={latestWithRange ? { low: num(latestWithRange.refLow), high: num(latestWithRange.refHigh) } : null} title={selected.name} manual={manualSeries} />
             ) : (
               <p className="text-sm text-muted">No hay valores numéricos para graficar.</p>
             )}
@@ -103,12 +152,14 @@ export function EvolutionView({
                 Los valores figuran con nombres distintos en los informes ({originalNames.map((n) => `«${n}»`).join(", ")}): pueden corresponder a muestras o métodos diferentes. Revisá cada documento.
               </p>
             ) : null}
+            {manual && !manualCompatible ? <p className="mt-2 text-xs text-muted">Tus mediciones manuales están en {manual.unit} y los resultados de laboratorio en otra unidad: se listan abajo, por separado, y no se grafican juntas.</p> : null}
             {otherUnits ? <p className="mt-2 text-xs text-muted">{otherUnits === 1 ? "Un resultado está" : `${otherUnits} resultados están`} en otra unidad: se muestran en la tabla, pero no en el gráfico.</p> : null}
           </CardBody>
         </Card>
 
+        {series.length ? (
         <Card>
-          <CardHeader title="Detalle" description="Cada valor muestra el documento del que proviene." />
+          <CardHeader title={manual ? "Resultados de laboratorio" : "Detalle"} description="Cada valor muestra el documento del que proviene." />
           <CardBody>
             {/* Celular: lista apilada. Desde tablet: tabla. */}
             <ul className="divide-y divide-line sm:hidden">
@@ -198,6 +249,28 @@ export function EvolutionView({
             </div>
           </CardBody>
         </Card>
+        ) : null}
+        {manual?.rows.length ? (
+          <Card>
+            <CardHeader title="Mediciones manuales" description={`${MANUAL_LABEL}. No provienen de un laboratorio ni de un documento.`} />
+            <CardBody>
+              <ul className="divide-y divide-line">
+                {[...manual.rows].reverse().map((r) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0">
+                    <span>
+                      <span className="font-semibold text-ink tabular-nums">{r.display}</span> <span className="text-sm text-muted">{manual.unit}</span>
+                      <span className="block text-xs text-muted">
+                        {fmtTime(r.date)}
+                        {r.note ? ` · ${r.note}` : ""}
+                      </span>
+                    </span>
+                    <Badge tone="violet">Manual</Badge>
+                  </li>
+                ))}
+              </ul>
+            </CardBody>
+          </Card>
+        ) : null}
         <p className="text-xs text-muted">
           {viewer === "doctor" ? "Sólo se muestran resultados confirmados por el paciente y provenientes de las categorías que te autorizó. " : ""}
           Los rangos de referencia los informa cada laboratorio y pueden variar según la metodología. Esta sección muestra tus resultados en el tiempo; no los interpreta. El documento original siempre está disponible desde cada fila.

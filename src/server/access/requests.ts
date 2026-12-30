@@ -1,4 +1,5 @@
 import "server-only";
+import { notify } from "@/server/notifications/notify";
 import type { AccessAction } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
 import { consumeLinkCode } from "@/server/access/codes";
@@ -60,6 +61,11 @@ export async function createAccessRequest(
     { action: "ACCESS_REQUESTED", actorType: "DOCTOR", actorUserId: doctorUserId, subjectPatientId: patientId, resourceType: "ACCESS_REQUEST", resourceId: request.id, metadata: { categories: requested.map(resourceId) } },
     ctx,
   );
+  // Aviso al paciente (sólo el nombre del médico: nada clínico).
+  if (patient?.userId) {
+    const doctor = await db.user.findUnique({ where: { id: doctorUserId }, select: { firstName: true, lastName: true } });
+    await notify(patient.userId, "access", { type: "ACCESS_REQUEST", title: `${doctorTitle(doctor)} solicitó acceso a tu información.`, href: "/patient/doctors", dedupeKey: `access-request:${request.id}` }).catch(() => undefined);
+  }
   return { ok: true, data: { requestId: request.id } };
 }
 
@@ -229,3 +235,5 @@ export async function listPendingRequestsForDoctor(doctorUserId: string) {
     select: { id: true, createdAt: true, expiresAt: true, patient: { select: { user: { select: { firstName: true, lastName: true } } } } },
   });
 }
+
+const doctorTitle = (d: { firstName: string; lastName: string } | null) => (d ? `Dr./Dra. ${d.firstName} ${d.lastName}` : "Un profesional");

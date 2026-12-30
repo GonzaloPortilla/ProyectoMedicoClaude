@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { MedicationList } from "@/features/medications/components/medication-list";
 import Link from "next/link";
 import { ChevronRight, Clock, EyeOff, FilePlus2, FlaskConical, LineChart, MessageCircleQuestion, Paperclip } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -157,7 +158,7 @@ export default async function DoctorPatientPage({ params }: { params: Promise<{ 
           <Card>
             <CardHeader title="Medicación" />
             <CardBody>
-              <List items={overview.medications.map((m) => ({ key: m.id, primary: m.name, secondary: joinUnique([m.dosage, m.frequency]) || null }))} />
+              <MedicationList items={overview.medications} />
             </CardBody>
           </Card>
         ) : null}

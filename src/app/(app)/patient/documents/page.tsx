@@ -25,9 +25,14 @@ export default async function DocumentsPage({ searchParams }: { searchParams: Pr
         title="Mis estudios"
         description="Análisis, imágenes, informes y recetas. Sólo vos podés verlos."
         action={
-          <ButtonLink href="/patient/documents/new">
-            <Plus className="size-4" /> Subir estudio
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/patient/imports/new" variant="secondary">
+              Importar varios
+            </ButtonLink>
+            <ButtonLink href="/patient/documents/new">
+              <Plus className="size-4" /> Subir estudio
+            </ButtonLink>
+          </div>
         }
       />
       {deleted === "1" ? (

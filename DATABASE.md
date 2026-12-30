@@ -122,6 +122,19 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 
 `EmergencyProfile` suma `showIdentity` y el QR opcional: `qrEnabled` (falso por defecto), `qrTokenHash` (único), `qrTokenEnc`, `qrEnabledAt`, `qrVersion`. Desactivar borra el token; regenerar lo reemplaza.
 
+### Entre consultas (Fase 9)
+
+| Modelo | Propósito | Campos clave |
+| --- | --- | --- |
+| `Medication` (ampliado) | Medicación con estado y procedencia | `activeIngredient`, `doseAmount` (decimal) + `doseUnit`, `frequency`, `scheduleTimes[]`, `startedOn`, `endedOn`, `status` (`ACTIVE` / `COMPLETED` / `SUSPENDED` / `HISTORICAL`), `statusChangedAt`, `professionalName`, `institutionId`, `reason`, `sourceRecordId` (documento fuente), `source` (`PATIENT` / `DOCTOR` / `SYSTEM` / `DOCUMENT` / `INSTITUTION`) |
+| `Reminder` | Recordatorio del paciente | `type` (medicación, turno, estudio, control), `medicationId` / `eventId` opcionales, `frequency` (`ONCE` / `DAILY` / `WEEKLY` / `MONTHLY`), `timeOfDay`, `daysOfWeek[]`, `dayOfMonth`, `startDate`, `endDate`, `enabled`, `nextRunAt`, `lastFiredAt` |
+| `HealthEvent` | Agenda: consultas, estudios programados, controles | `type`, `title`, `date`, `time`, `precision` (`DAY` / `MONTH`, para «febrero 2027»), `professionalName`, `institutionId`, `notes` |
+| `Notification` | Centro de notificaciones | `type`, `title`, `body`, `href` (interno), `readAt`, `emailedAt`, `dedupeKey` (único por usuario: nunca se repite un aviso) |
+| `NotificationPreference` | Preferencias | `inApp`, `email` (apagado por defecto), `push` (guardado, no se envía), `reminders`, `accessAlerts`, `processingAlerts`, `accessExpiryLeadMinutes` |
+| `Job` | Cola de trabajos | `type`, `payload` (sólo ids), `status` (`QUEUED` / `RUNNING` / `DONE` / `FAILED`), `attempts`, `maxAttempts`, `runAt`, `lockedAt`, `lockedBy`, `lastError` (técnico, sin datos del paciente), `dedupeKey` único |
+| `ImportBatch` / `ImportItem` | Importación masiva | lote: `totalFiles`, `allowDuplicates`, `uploadedAt`; archivo: `position`, `originalName`, `status` (`PENDING` / `UPLOADED` / `REJECTED` / `DUPLICATE`), `errorMessage`, `recordId`, `duplicateOfRecordId`. El estado de procesamiento se lee de la extracción del documento |
+| `PersonalMetric` | Mediciones cargadas por el paciente (**tabla separada** de `medical_measurements`) | `type` (peso, presión, frecuencia cardíaca, temperatura, glucemia, saturación), `value`, `value2` (diastólica), `unit`, `measuredAt`, `note`, `source` |
+
 ### Auditoría
 
 `AuditEvent`: `seq` (orden total), `action`, `outcome`, `actorType`, `actorUserId`, `subjectPatientId`, `resourceType`, `resourceId`, `grantId`, `ip` (anonimizada), `userAgent`, `metadata` (JSON de lista blanca), `prevHash` y `hash`.
@@ -135,6 +148,9 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 | `medical_reports` → `medical_records` | `ON DELETE RESTRICT`: no se puede borrar el registro de un informe |
 | `medical_files` | Trigger `medical_files_immutable`: rechaza cambiar `storageKey`, `sha256`, `originalSha256`, `sizeBytes`, `mimeType`, `patientId` o `recordId`. **El documento original no se puede modificar** |
 | `document_extractions`, `medical_measurements` | Trigger que exige que el registro pertenezca al mismo paciente (`phase6_same_patient`) |
+| `medications.sourceRecordId`, `import_items.recordId` | Trigger `phase9_same_patient_record`: el documento fuente / registro creado tiene que ser del mismo paciente |
+| `jobs` | Toma de trabajos con `FOR UPDATE SKIP LOCKED`: dos workers nunca procesan el mismo; `dedupeKey` único evita duplicados |
+| `notifications` | Único `(userId, dedupeKey)`: un mismo aviso no se crea dos veces aunque dos workers lo procesen |
 
 ## Migraciones
 

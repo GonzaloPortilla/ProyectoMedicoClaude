@@ -54,6 +54,8 @@ const ALLOWED_METADATA_KEYS = new Set([
   "role",
   "migratedFrom",
   "linkId",
+  // Fase 9: cantidad de archivos de una importación (nunca sus nombres).
+  "count",
   // Fase 6: sólo conteos y estados, nunca valores ni nombres de resultados.
   "resultCount",
   "status",

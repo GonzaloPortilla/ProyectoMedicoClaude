@@ -91,8 +91,9 @@ export function composeAnswer(q: ParsedQuery, hits: SearchHit[], viewer: Viewer)
       const text = med.startedOn
         ? `${viewer === "patient" ? "Según tu historial, empezaste" : "Según el historial, el paciente empezó"} a tomar ${med.title}${med.detail ? ` (${med.detail})` : ""} el ${fmtLong(med.startedOn)}.`
         : `${med.title} figura en la medicación registrada, pero no tiene fecha de inicio cargada.`;
+      const state = med.status && med.status !== "ACTIVE" ? ` Figura como ${med.status === "COMPLETED" ? "finalizada" : med.status === "SUSPENDED" ? "suspendida" : "histórica"}${med.endedOn ? ` desde el ${fmtLong(med.endedOn)}` : ""}.` : "";
       const extra = related.length ? `\nTambién aparece en: ${related.map((r) => describe(r)).join("; ")}.` : "";
-      return { status: "answered", text: text + extra, sources: [med, ...related] };
+      return { status: "answered", text: text + state + extra, sources: [med, ...related] };
     }
   }
 

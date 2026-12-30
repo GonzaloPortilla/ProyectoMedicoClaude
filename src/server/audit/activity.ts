@@ -260,11 +260,16 @@ export async function listActivity(opts: { userId: string; patientId: string | n
         text = "Generaste un código de vinculación";
         break;
       case "HEALTH_ENTRY_CREATED":
+      case "HEALTH_ENTRY_UPDATED":
       case "HEALTH_ENTRY_DELETED": {
         const kind = str(meta.kind) as HealthKind | null;
-        text = `${e.action === "HEALTH_ENTRY_CREATED" ? "Agregaste" : "Eliminaste"} un dato de Mi salud${kind && KIND_CONFIG[kind] ? ` (${KIND_CONFIG[kind].title})` : ""}`;
+        const verb = e.action === "HEALTH_ENTRY_CREATED" ? "Agregaste" : e.action === "HEALTH_ENTRY_UPDATED" ? "Actualizaste" : "Eliminaste";
+        text = `${verb} un dato de Mi salud${kind && KIND_CONFIG[kind] ? ` (${KIND_CONFIG[kind].title})` : ""}`;
         break;
       }
+      case "IMPORT_STARTED":
+        text = `Iniciaste una importación de ${typeof meta.count === "number" ? meta.count : "varios"} documento(s)`;
+        break;
       case "PROFILE_UPDATED": {
         const fields = Array.isArray(meta.fields) ? (meta.fields as string[]).map((f) => FIELD_LABELS[f] ?? f) : [];
         text = meta.kind === "vitals" ? "Actualizaste tus datos básicos de salud" : "Actualizaste tu perfil";

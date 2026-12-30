@@ -14,7 +14,7 @@
 
 ## Qué hace
 
-- **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, **le pregunta a su historial** en lenguaje natural (con fuentes verificables y sin diagnósticos), prepara **resúmenes para una consulta** (ver, imprimir, PDF, compartir), **compara estudios**, marca información **destacada**, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué.
+- **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, **le pregunta a su historial** en lenguaje natural (con fuentes verificables y sin diagnósticos), prepara **resúmenes para una consulta** (ver, imprimir, PDF, compartir), **compara estudios**, marca información **destacada**, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué. **Entre consultas**: registra su **medicación** con estado (actual / finalizada / suspendida / histórica) y origen, configura **recordatorios** (medicación, turnos, estudios, controles) que recuerdan sin indicar nada, recibe **notificaciones** (internas y, si quiere, por email), **importa muchos estudios de una vez**, anota sus **mediciones** (peso, presión, glucemia…) diferenciadas de las de laboratorio y lleva una **agenda** de consultas y próximos controles.
 - **Profesional sin cuenta**: con un **enlace temporal** (o su QR) que crea el paciente, ve sólo lo compartido, hasta que vence o el paciente lo revoca; opcionalmente protegido con PIN.
 - **Médico** (con matrícula verificada): solicita acceso con un código que le da el paciente, ve **sólo** lo autorizado mientras el acceso esté vigente (también al consultar el historial con el asistente) y crea informes firmados que nunca se reemplazan en silencio.
 - **Administrador**: gestiona cuentas y verifica matrículas, **sin** acceso a información médica.
@@ -107,6 +107,8 @@ Abrí http://localhost:3000. Si el puerto está ocupado (por ejemplo, por Postgr
 | `OCR_PROVIDER` | No | `tesseract` (por defecto, OCR local en español, sin red) o `none`. |
 | `OCR_MAX_PAGES` | No | Páginas de un PDF escaneado que se leen con OCR (por defecto 3). |
 | `ASSISTANT_PROVIDER` | No | `local` (por defecto, sin servicios externos) o `anthropic` (**experimental**: redacta las respuestas con Claude; ver abajo). |
+| `JOBS_WORKER` | No | `on` (por defecto): el servidor de Next corre el worker de la cola (análisis de estudios, recordatorios, avisos de vencimiento). `off`: no lo corre; usalo con varias instancias y levantá `npm run jobs:work` aparte. |
+| `JOBS_CONCURRENCY` | No | Trabajos en paralelo por worker (por defecto 2; el OCR usa CPU). |
 | `ASSISTANT_EXTERNAL_APPROVED` | Con `anthropic` en producción | Debe ser `true` para usar Claude en producción: declara que la revisión legal y de privacidad está completa. Sin esto, la app no arranca. |
 
 ## Cuentas demo
@@ -152,7 +154,7 @@ y en `.env`: `ASSISTANT_PROVIDER="anthropic"`. Se usa el modelo `claude-opus-5-6
 npm test
 ```
 
-Ejecuta 341 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes y más.
+Ejecuta 393 tests unitarios y de integración contra la base de `TEST_DATABASE_URL`: aislamiento entre pacientes, los casos de seguridad del acceso médico (sin autorización, otro paciente, categoría no permitida, vencido, revocado, ids manipulados), fuerza bruta, MFA, auditoría inmutable, archivos, extracción y OCR, documento original inmutable, permisos sobre mediciones, duplicados, el asistente respetando permisos y revocaciones, fuentes, información inexistente, resúmenes, medicación con estados y procedencia, recordatorios (horarios, idempotencia, avisos perdidos), cola de trabajos (SKIP LOCKED, reintentos, fallas aisladas), importación masiva con errores parciales, métricas manuales separadas del laboratorio, notificaciones y más.
 
 Otros controles:
 
@@ -195,6 +197,7 @@ En producción, configurá `APP_SECRET`, un proveedor de email, el storage S3 y 
 | `npm run demo:reset` | Borra todo y recarga la demo (sólo desarrollo) |
 | `npm run db:studio` | Prisma Studio |
 | `npm run audit:verify` | Verifica la cadena de hashes de la auditoría |
+| `npm run jobs:work` | Worker de la cola en un proceso aparte (`-- --once` procesa lo pendiente y termina). Necesario sólo con `JOBS_WORKER=off` |
 | `npm run jobs:expire-access` | Marca y registra los accesos vencidos (para programar con cron) |
 | `npm run demo:samples` | Genera los estudios de ejemplo de `docs/samples/` |
 

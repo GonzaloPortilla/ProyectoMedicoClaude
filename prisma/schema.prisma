@@ -76,19 +76,23 @@ model User {
   verificationReviews DoctorVerification[] @relation("VerificationReviewer")
 
   // Autoría de información médica (Fase 2)
-  createdRecords        MedicalRecord[]      @relation("RecordCreatedBy")
-  uploadedFiles         MedicalFile[]        @relation("FileUploadedBy")
-  reviewedExtractions   DocumentExtraction[] @relation("ExtractionReviewedBy")
-  createdShareLinks     ShareLink[]          @relation("ShareLinkCreatedBy")
-  confirmedMeasurements MedicalMeasurement[] @relation("MeasurementConfirmedBy")
-  verifiedMeasurements  MedicalMeasurement[] @relation("MeasurementVerifiedBy")
-  createdAllergies      Allergy[]            @relation("AllergyCreatedBy")
-  createdConditions     Condition[]          @relation("ConditionCreatedBy")
-  createdMedications    Medication[]         @relation("MedicationCreatedBy")
-  createdSurgeries      Surgery[]            @relation("SurgeryCreatedBy")
-  createdHospitals      Hospitalization[]    @relation("HospitalizationCreatedBy")
-  createdVaccinations   Vaccination[]        @relation("VaccinationCreatedBy")
-  createdFamilyItems    FamilyHistory[]      @relation("FamilyHistoryCreatedBy")
+  createdRecords         MedicalRecord[]         @relation("RecordCreatedBy")
+  uploadedFiles          MedicalFile[]           @relation("FileUploadedBy")
+  reviewedExtractions    DocumentExtraction[]    @relation("ExtractionReviewedBy")
+  createdShareLinks      ShareLink[]             @relation("ShareLinkCreatedBy")
+  reminders              Reminder[]
+  notifications          Notification[]
+  notificationPreference NotificationPreference?
+  importBatches          ImportBatch[]
+  confirmedMeasurements  MedicalMeasurement[]    @relation("MeasurementConfirmedBy")
+  verifiedMeasurements   MedicalMeasurement[]    @relation("MeasurementVerifiedBy")
+  createdAllergies       Allergy[]               @relation("AllergyCreatedBy")
+  createdConditions      Condition[]             @relation("ConditionCreatedBy")
+  createdMedications     Medication[]            @relation("MedicationCreatedBy")
+  createdSurgeries       Surgery[]               @relation("SurgeryCreatedBy")
+  createdHospitals       Hospitalization[]       @relation("HospitalizationCreatedBy")
+  createdVaccinations    Vaccination[]           @relation("VaccinationCreatedBy")
+  createdFamilyItems     FamilyHistory[]         @relation("FamilyHistoryCreatedBy")
 
   // Acceso médico (Fase 3)
   accessRequests          AccessRequest[]          @relation("DoctorRequests")
@@ -151,6 +155,12 @@ model PatientProfile {
   measurements      MedicalMeasurement[]
   favorites         Favorite[]
   shareLinks        ShareLink[]
+  reminders         Reminder[]
+  healthEvents      HealthEvent[]
+  importBatches     ImportBatch[]
+  importItems       ImportItem[]
+  personalMetrics   PersonalMetric[]
+  jobs              Job[]
 
   // Acceso médico (Fase 3)
   linkCodes      PatientLinkCode[]
@@ -254,6 +264,10 @@ enum DataSource {
   PATIENT
   DOCTOR
   SYSTEM
+  /// Extraído de un documento (Fase 9).
+  DOCUMENT
+  /// Importado desde una institución (preparado para integraciones futuras).
+  INSTITUTION
 }
 
 enum BloodType {
@@ -309,6 +323,8 @@ model Institution {
   surgeries        Surgery[]
   hospitalizations Hospitalization[]
   measurements     MedicalMeasurement[]
+  medications      Medication[]
+  healthEvents     HealthEvent[]
 
   @@unique([patientId, normalizedName])
   @@map("institutions")
@@ -410,20 +426,39 @@ model Condition {
 }
 
 model Medication {
-  id          String     @id @default(cuid())
-  patientId   String
-  name        String
-  dosage      String?
-  frequency   String?
-  startedOn   DateTime?  @db.Date
-  notes       String?
-  source      DataSource @default(PATIENT)
-  createdById String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
+  id               String           @id @default(cuid())
+  patientId        String
+  /// Nombre comercial (o el nombre con que el paciente lo conoce).
+  name             String
+  /// Texto libre anterior a la Fase 9 (se conserva; las nuevas cargas usan doseAmount + doseUnit).
+  dosage           String?
+  frequency        String?
+  startedOn        DateTime?        @db.Date
+  notes            String?
+  source           DataSource       @default(PATIENT)
+  createdById      String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  // Fase 9 — medicación avanzada
+  activeIngredient String?
+  doseAmount       Decimal?         @db.Decimal(10, 3)
+  doseUnit         String?
+  /// Horarios opcionales "HH:MM" (sólo para mostrar y recordar; nunca se calculan dosis).
+  scheduleTimes    String[]         @default([])
+  endedOn          DateTime?        @db.Date
+  status           MedicationStatus @default(ACTIVE)
+  statusChangedAt  DateTime?
+  professionalName String?
+  institutionId    String?
+  reason           String?
+  /// Documento fuente (receta, informe) del historial del paciente.
+  sourceRecordId   String?
 
-  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  createdBy User?          @relation("MedicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdBy    User?          @relation("MedicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  institution  Institution?   @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  sourceRecord MedicalRecord? @relation("MedicationSource", fields: [sourceRecordId], references: [id], onDelete: SetNull)
+  reminders    Reminder[]
 
   @@index([patientId])
   @@map("medications")
@@ -528,15 +563,17 @@ model MedicalRecord {
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  patient      PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  category     MedicalCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  institution  Institution?         @relation(fields: [institutionId], references: [id], onDelete: SetNull)
-  createdBy    User?                @relation("RecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  files        MedicalFile[]
+  patient            PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category           MedicalCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  institution        Institution?         @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  createdBy          User?                @relation("RecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  files              MedicalFile[]
   /// Presente cuando el registro es un informe médico versionado.
-  report       MedicalReport?
-  extractions  DocumentExtraction[]
-  measurements MedicalMeasurement[]
+  report             MedicalReport?
+  extractions        DocumentExtraction[]
+  measurements       MedicalMeasurement[]
+  sourcedMedications Medication[]         @relation("MedicationSource")
+  importItems        ImportItem[]
 
   @@index([patientId, occurredOn])
   @@index([patientId, categoryId])
@@ -767,6 +804,8 @@ enum AuditAction {
   FILE_DOWNLOADED
   HEALTH_ENTRY_CREATED
   HEALTH_ENTRY_DELETED
+  HEALTH_ENTRY_UPDATED
+  IMPORT_STARTED
   EMERGENCY_SETTINGS_UPDATED
   // Acceso de médicos
   LINK_CODE_CREATED
@@ -1106,4 +1145,258 @@ model ShareLinkResource {
 
   @@unique([linkId, resourceType, resourceKey])
   @@map("share_link_resources")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FASE 9 — Entre consultas: medicación, recordatorios, notificaciones, importación,
+// métricas personales, agenda y cola de procesamiento.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum MedicationStatus {
+  /// Actual
+  ACTIVE
+  /// Finalizado (tratamiento completado)
+  COMPLETED
+  /// Suspendido
+  SUSPENDED
+  /// Histórico (antecedente, sin fechas precisas)
+  HISTORICAL
+}
+
+enum ReminderType {
+  MEDICATION
+  APPOINTMENT
+  STUDY
+  CHECKUP
+}
+
+enum ReminderFrequency {
+  ONCE
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// Recordatorio configurado por el paciente. Sólo recuerda lo que él cargó: nunca sugiere ni modifica tratamientos.
+model Reminder {
+  id           String            @id @default(cuid())
+  patientId    String
+  userId       String
+  type         ReminderType
+  title        String
+  note         String?
+  medicationId String?
+  eventId      String?
+  enabled      Boolean           @default(true)
+  frequency    ReminderFrequency
+  /// "HH:MM" en hora de Argentina.
+  timeOfDay    String
+  /// 0 = domingo … 6 = sábado (frecuencia semanal).
+  daysOfWeek   Int[]             @default([])
+  dayOfMonth   Int?
+  startDate    DateTime          @db.Date
+  endDate      DateTime?         @db.Date
+  nextRunAt    DateTime?
+  lastFiredAt  DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  patient    PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medication Medication?    @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+  event      HealthEvent?   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([enabled, nextRunAt])
+  @@index([patientId])
+  @@map("reminders")
+}
+
+enum HealthEventType {
+  APPOINTMENT
+  STUDY
+  CHECKUP
+}
+
+enum DatePrecision {
+  DAY
+  MONTH
+}
+
+/// Consulta, estudio programado o control que el paciente registra. No es un sistema de turnos.
+model HealthEvent {
+  id               String          @id @default(cuid())
+  patientId        String
+  type             HealthEventType
+  title            String
+  /// Con precisión MONTH se guarda el día 1 ("febrero 2027").
+  date             DateTime        @db.Date
+  time             String?
+  precision        DatePrecision   @default(DAY)
+  professionalName String?
+  institutionId    String?
+  notes            String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  institution Institution?   @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  reminders   Reminder[]
+
+  @@index([patientId, date])
+  @@map("health_events")
+}
+
+enum NotificationType {
+  ACCESS_REQUEST
+  DOCUMENT_PROCESSED
+  RESULTS_TO_REVIEW
+  ACCESS_EXPIRING
+  REMINDER
+  IMPORT_FINISHED
+}
+
+/// Notificación interna. El email (si el usuario lo activa) nunca lleva datos clínicos.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  type      NotificationType
+  title     String
+  body      String?
+  href      String?
+  /// Evita duplicados (p. ej. un aviso de vencimiento por acceso).
+  dedupeKey String?
+  readAt    DateTime?
+  emailedAt DateTime?
+  createdAt DateTime         @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, dedupeKey])
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model NotificationPreference {
+  userId                  String   @id
+  inApp                   Boolean  @default(true)
+  /// Opt-in: por defecto no se envían emails.
+  email                   Boolean  @default(false)
+  /// Preparado para notificaciones push futuras (todavía no se envían).
+  push                    Boolean  @default(false)
+  reminders               Boolean  @default(true)
+  accessAlerts            Boolean  @default(true)
+  processingAlerts        Boolean  @default(true)
+  accessExpiryLeadMinutes Int      @default(60)
+  updatedAt               DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Cola de trabajos en PostgreSQL (OCR, extracción, recordatorios): no bloquea las requests.
+model Job {
+  id          String    @id @default(cuid())
+  type        String
+  payload     Json
+  status      JobStatus @default(QUEUED)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(3)
+  runAt       DateTime  @default(now())
+  lockedAt    DateTime?
+  lockedBy    String?
+  /// Código o mensaje técnico, sin datos del paciente.
+  lastError   String?
+  patientId   String?
+  dedupeKey   String?   @unique
+  createdAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  patient PatientProfile? @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@map("jobs")
+}
+
+model ImportBatch {
+  id              String    @id @default(cuid())
+  patientId       String
+  userId          String
+  totalFiles      Int
+  allowDuplicates Boolean   @default(false)
+  uploadedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items   ImportItem[]
+
+  @@index([patientId, createdAt])
+  @@map("import_batches")
+}
+
+enum ImportItemStatus {
+  PENDING
+  UPLOADED
+  REJECTED
+  DUPLICATE
+}
+
+/// Un archivo de una importación. Cada uno tiene su propio estado: un error no cancela el resto.
+model ImportItem {
+  id                  String           @id @default(cuid())
+  batchId             String
+  patientId           String
+  position            Int
+  originalName        String
+  sizeBytes           Int
+  status              ImportItemStatus @default(PENDING)
+  errorMessage        String?
+  recordId            String?
+  duplicateOfRecordId String?
+  createdAt           DateTime         @default(now())
+
+  batch   ImportBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  record  MedicalRecord? @relation(fields: [recordId], references: [id], onDelete: SetNull)
+
+  @@unique([batchId, position])
+  @@map("import_items")
+}
+
+enum MetricType {
+  WEIGHT
+  BLOOD_PRESSURE
+  HEART_RATE
+  TEMPERATURE
+  GLUCOSE
+  OXYGEN_SATURATION
+}
+
+/// Métrica ingresada manualmente por el paciente. Nunca se mezcla con resultados de laboratorio.
+model PersonalMetric {
+  id          String     @id @default(cuid())
+  patientId   String
+  type        MetricType
+  value       Decimal    @db.Decimal(10, 2)
+  /// Segundo valor (presión diastólica).
+  value2      Decimal?   @db.Decimal(10, 2)
+  unit        String
+  measuredAt  DateTime
+  note        String?
+  source      DataSource @default(PATIENT)
+  createdById String?
+  createdAt   DateTime   @default(now())
+
+  patient PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, type, measuredAt])
+  @@map("personal_metrics")
 }

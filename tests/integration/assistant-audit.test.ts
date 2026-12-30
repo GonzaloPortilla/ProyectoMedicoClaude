@@ -349,11 +349,18 @@ describe.skipIf(!hasDb)("auditoría de cierre de la Fase 7", async () => {
 
   // 8 ─────────────────────────────────────────────────────────────────────────
   describe("8. el resumen distingue vigencia, confirmación y origen", () => {
-    it("medicación: no afirma que sea actual sin fecha de fin y avisa", async () => {
+    // Fase 9: la medicación ahora tiene estado (actual / finalizada / suspendida / histórica).
+    // El resumen ya no la agrupa como "registrada": separa la actual de la anterior según el estado.
+    it("medicación: separa la actual de la anterior según su estado", async () => {
+      await db.medication.updateMany({ where: { patientId: A.patientId, name: "Amoxicilina" }, data: { status: "COMPLETED", endedOn: new Date("2019-01-08T00:00:00Z") } });
       const s = await buildConsultationSummary(A.patientId, { specialty: "general", period: "all", include: ["medications", "conditions", "labs", "studies"] });
       const meds = s.sections.find((x) => x.key === "medications")!;
-      expect(meds.title).toBe("Medicación registrada");
-      expect(meds.note).toMatch(/no registra fecha de finalización/i);
+      expect(meds.title).toBe("Medicación actual");
+      expect(meds.lines.map((l) => l.text)).toEqual(["Atorvastatina"]);
+      const prev = s.sections.find((x) => x.key === "medications-previous")!;
+      expect(prev.lines.map((l) => l.text)).toEqual(["Amoxicilina"]);
+      expect(prev.lines[0]!.detail).toMatch(/Finalizado.*hasta el 08\/01\/2019/);
+      await db.medication.updateMany({ where: { patientId: A.patientId, name: "Amoxicilina" }, data: { status: "ACTIVE", endedOn: null } });
       const conds = s.sections.find((x) => x.key === "conditions")!;
       expect(conds.lines.find((l) => l.text === "Asma infantil")?.detail).toMatch(/Resuelta/);
     });
