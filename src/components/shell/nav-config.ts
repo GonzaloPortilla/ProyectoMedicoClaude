@@ -1,6 +1,6 @@
 import type { Role } from "@/generated/prisma/enums";
 
-export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution" | "ask" | "summary" | "compare" | "highlights" | "share" | "medications" | "reminders" | "calendar" | "metrics" | "imports" | "notifications";
+export type NavIcon = "home" | "profile" | "doctor" | "overview" | "users" | "verify" | "health" | "documents" | "history" | "emergency" | "search" | "doctors" | "activity" | "settings" | "evolution" | "ask" | "summary" | "compare" | "highlights" | "share" | "medications" | "reminders" | "calendar" | "metrics" | "imports" | "notifications" | "family" | "organizations";
 /** `primary`: aparece en la barra inferior del celular (máx. 4); el resto va en "Más". */
 export type NavItem = { href: string; label: string; icon: NavIcon; exact?: boolean; exclude?: string[]; primary?: boolean; badge?: "notifications" };
 /** `role` ausente = sección visible para cualquier usuario autenticado. */
@@ -38,6 +38,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/patient/compare", label: "Comparar estudios", icon: "compare" },
       { href: "/patient/highlights", label: "Destacados", icon: "highlights" },
       { href: "/patient/share", label: "Accesos compartidos", icon: "share" },
+      { href: "/patient/family", label: "Mi familia", icon: "family" },
     ],
   },
   {
@@ -54,6 +55,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/admin", label: "Resumen", icon: "overview", exact: true, primary: true },
       { href: "/admin/users", label: "Usuarios", icon: "users", primary: true },
       { href: "/admin/doctors", label: "Médicos", icon: "verify", primary: true },
+      { href: "/admin/caregivers", label: "Vínculos", icon: "family" },
+      { href: "/admin/organizations", label: "Instituciones", icon: "organizations" },
     ],
   },
   {

@@ -12,6 +12,14 @@ export async function getOwnPatientProfile(userId: string) {
   });
 }
 
+/** Perfil de la persona ACTIVA (propia o a cargo): el patientId viene de requirePatient(). */
+export async function getPatientProfileById(patientId: string) {
+  return db.patientProfile.findUnique({
+    where: { id: patientId },
+    select: { dateOfBirth: true, sex: true, documentId: true, phone: true, province: true, city: true, updatedAt: true },
+  });
+}
+
 export type OwnPatientProfile = NonNullable<Awaited<ReturnType<typeof getOwnPatientProfile>>>;
 
 const PROFILE_FIELDS = ["dateOfBirth", "sex", "documentId", "phone", "province", "city"] as const;

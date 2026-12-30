@@ -42,6 +42,8 @@ export async function enqueuePeriodic(now: Date = new Date()) {
   const minute = Math.floor(now.getTime() / 60_000);
   await enqueueJob("reminders.tick", {}, { dedupeKey: `reminders:${minute}`, maxAttempts: 1 });
   if (minute % 5 === 0) await enqueueJob("alerts.access-expiry", {}, { dedupeKey: `access-expiry:${minute}`, maxAttempts: 1 });
+  // Fase 10: purga de cuentas cuyo plazo de gracia venció (una vez por hora).
+  if (minute % 60 === 7) await enqueueJob("privacy.purge-accounts", {}, { dedupeKey: `purge-accounts:${minute}`, maxAttempts: 1 });
 }
 
 const g = globalThis as unknown as { __jobWorker?: { stop: () => void } };

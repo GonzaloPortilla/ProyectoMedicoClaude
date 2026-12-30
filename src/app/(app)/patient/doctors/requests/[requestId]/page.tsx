@@ -16,7 +16,7 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Solicitud de acceso" };
 
 export default async function AccessRequestPage({ params }: { params: Promise<{ requestId: string }> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("share");
   const { requestId } = await params;
   const request = await getPendingRequestForPatient(patientId, requestId);
   if (!request) notFound();

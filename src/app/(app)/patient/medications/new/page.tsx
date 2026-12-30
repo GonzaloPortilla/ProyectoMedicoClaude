@@ -9,7 +9,7 @@ import { formatDate } from "@/lib/utils";
 export const metadata: Metadata = { title: "Agregar medicación" };
 
 export default async function NewMedicationPage() {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("edit");
   const records = await listRecords(patientId, { take: 200 });
   return (
     <>

@@ -6,7 +6,7 @@ import { formatDateTime } from "@/features/access/format";
 import { listActivity, type ActivityFilter, type ActivityItem } from "@/server/audit/activity";
 import { sweepExpiredGrants } from "@/server/access/expiry";
 import { requireUser } from "@/server/auth/dal";
-import { db } from "@/server/db";
+import { requirePatient } from "@/server/patient/context";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Actividad de mi cuenta" };
@@ -29,12 +29,14 @@ const TONES: Record<ActivityItem["tone"], { Icon: typeof User; cls: string }> = 
 export default async function ActivityPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requireUser();
   const sp = await searchParams;
-  const patient = user.roles.includes("PATIENT") ? await db.patientProfile.findUnique({ where: { userId: user.id }, select: { id: true } }) : null;
+  // Paciente: la actividad de la persona activa (la propia o una persona a cargo).
+  const ctx = user.roles.includes("PATIENT") ? await requirePatient() : null;
+  const patient = ctx ? { id: ctx.patientId } : null;
   const filters = FILTERS.filter((f) => !f.patientOnly || patient);
   const filter = (filters.find((f) => f.value === sp.filter)?.value ?? "all") as ActivityFilter;
   const before = typeof sp.before === "string" && /^\d{1,19}$/.test(sp.before) ? BigInt(sp.before) : undefined;
   if (patient) await sweepExpiredGrants();
-  const { items, nextCursor } = await listActivity({ userId: user.id, patientId: patient?.id ?? null, filter, before });
+  const { items, nextCursor } = await listActivity({ userId: user.id, patientId: patient?.id ?? null, filter, before, subjectOnly: !!ctx && !ctx.person.own });
 
   return (
     <div>

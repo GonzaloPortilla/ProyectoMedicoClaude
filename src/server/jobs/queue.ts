@@ -14,7 +14,7 @@ import { db } from "@/server/db";
  * - Un trabajo "colgado" (worker reiniciado) se retoma pasados 10 minutos.
  */
 
-export type JobType = "document.process" | "reminders.tick" | "alerts.access-expiry";
+export type JobType = "document.process" | "reminders.tick" | "alerts.access-expiry" | "privacy.purge-accounts";
 
 export type ClaimedJob = { id: string; type: JobType; payload: Record<string, unknown>; attempts: number; maxAttempts: number; patientId: string | null };
 

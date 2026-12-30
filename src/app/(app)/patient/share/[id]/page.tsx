@@ -14,7 +14,7 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Acceso compartido" };
 
 export default async function SharePage({ params }: { params: Promise<{ id: string }> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("share");
   const { id } = await params;
   // Filtra por el paciente de la sesión: el acceso de otro paciente responde 404.
   const link = await getShareLink(patientId, id);

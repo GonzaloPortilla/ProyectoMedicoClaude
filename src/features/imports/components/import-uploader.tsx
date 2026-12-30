@@ -20,7 +20,7 @@ const sizeLabel = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n 
  * Selección o arrastre de muchos archivos. Se suben DE A UNO: cada archivo tiene su estado y un
  * error no detiene al resto. El análisis sigue en segundo plano (cola de trabajos).
  */
-export function ImportUploader() {
+export function ImportUploader({ personId }: { personId: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -45,7 +45,7 @@ export function ImportUploader() {
   async function start() {
     setBusy(true);
     setError(null);
-    const started = await startImportAction({ files: rows.map((r) => ({ name: r.file.name, size: r.file.size })), allowDuplicates });
+    const started = await startImportAction({ files: rows.map((r) => ({ name: r.file.name, size: r.file.size })), allowDuplicates, person: personId });
     if (!started.ok) {
       setError(started.error);
       setBusy(false);
@@ -56,6 +56,7 @@ export function ImportUploader() {
       setRows((xs) => xs.map((x, j) => (j === i ? { ...x, state: "uploading" } : x)));
       const fd = new FormData();
       fd.set("batchId", started.batchId);
+      fd.set("__person", personId); // ver PersonFormGuard
       fd.set("position", String(i));
       fd.set("name", file.name);
       fd.set("size", String(file.size));

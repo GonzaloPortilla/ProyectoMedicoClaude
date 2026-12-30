@@ -22,7 +22,7 @@ import { sweepExpiredGrants } from "@/server/access/expiry";
 export const metadata: Metadata = { title: "Mis médicos" };
 
 export default async function PatientDoctorsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("share");
   await sweepExpiredGrants();
   const [linkCode, pending, grants, categories, params] = await Promise.all([
     getActiveLinkCode(patientId),
@@ -170,7 +170,7 @@ export default async function PatientDoctorsPage({ searchParams }: { searchParam
           <Card>
             <CardHeader title="Vincular un médico" description="Código de un solo uso, válido por 60 minutos." action={<KeyRound className="size-4 text-muted" />} />
             <CardBody>
-              <LinkCodeCard hasActiveCode={!!linkCode} activeUntil={linkCode?.expiresAt.toISOString() ?? null} />
+              <LinkCodeCard hasActiveCode={!!linkCode} activeUntil={linkCode?.expiresAt.toISOString() ?? null} personId={patientId} />
             </CardBody>
           </Card>
           <p className="mt-3 px-1 text-[13px] text-muted">

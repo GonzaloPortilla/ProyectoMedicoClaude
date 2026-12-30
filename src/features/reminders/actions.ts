@@ -12,7 +12,7 @@ import { arDay } from "@/server/reminders/schedule";
 const FORBIDDEN: FormState = { status: "error", message: "No tenés permiso para realizar esta acción." };
 
 export const saveReminderAction = withFormErrors("saveReminderAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const get = (k: string) => {
     const v = formData.get(k);
@@ -54,7 +54,7 @@ export const saveReminderAction = withFormErrors("saveReminderAction", async (_p
 });
 
 export async function toggleReminderAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const id = formData.get("id");
   if (typeof id !== "string" || id.length > 64) return;
@@ -63,7 +63,7 @@ export async function toggleReminderAction(formData: FormData): Promise<void> {
 }
 
 export async function deleteReminderAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const id = formData.get("id");
   if (typeof id !== "string" || id.length > 64) return;

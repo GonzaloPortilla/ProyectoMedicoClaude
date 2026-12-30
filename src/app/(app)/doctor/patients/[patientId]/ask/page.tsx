@@ -21,7 +21,7 @@ export default async function DoctorAskPage({ params }: { params: Promise<{ pati
   // Acceso vigente obligatorio para ver la pantalla; cada pregunta lo vuelve a verificar.
   const { access } = await requireDoctorAccess(patientId);
   const [patient, categories] = await Promise.all([
-    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { user: { select: { firstName: true, lastName: true } } } }),
+    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { firstName: true, lastName: true } }),
     listActiveCategories(),
   ]);
   const perms = [...access.permissions].map((p) => {
@@ -34,7 +34,7 @@ export default async function DoctorAskPage({ params }: { params: Promise<{ pati
         eyebrow={
           <span className="inline-flex items-center gap-1">
             <Link href={`/doctor/patients/${patientId}`} className="hover:text-ink">
-              {fullName(patient.user)}
+              {fullName(patient)}
             </Link>
             <ChevronRight className="size-3.5" /> Consultar historial
           </span>

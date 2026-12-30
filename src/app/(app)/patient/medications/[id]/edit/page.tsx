@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Editar medicación" };
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
 export default async function EditMedicationPage({ params }: { params: Promise<{ id: string }> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("edit");
   const { id } = await params;
   const med = await getMedication(patientId, id);
   if (!med) notFound();

@@ -26,7 +26,7 @@ const UNEXPECTED = "No pudimos responder en este momento. Probá de nuevo en uno
 
 /** "Preguntale a tu historial" — el paciente pregunta sobre SUS datos. */
 export async function askHistoryAction(_prev: AskState, formData: FormData): Promise<AskState> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("view", formData);
   if (!ctx) return { error: "Tu sesión venció. Volvé a ingresar." };
   const question = readQuestion(formData);
   if (typeof question !== "string") return question;
@@ -69,7 +69,7 @@ export async function askPatientAction(_prev: AskState, formData: FormData): Pro
 
 /** Marcar / desmarcar como importante. */
 export async function toggleFavoriteAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const type = formData.get("type");
   const id = formData.get("id");

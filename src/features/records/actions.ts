@@ -16,7 +16,7 @@ import { enqueueDocumentProcessing } from "@/server/jobs/queue";
 const FORBIDDEN: FormState = { status: "error", message: "No tenés permiso para realizar esta acción." };
 
 export const createRecordAction = withFormErrors("createRecordAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
 
   const values = safeValues(formData);
@@ -50,7 +50,7 @@ export const createRecordAction = withFormErrors("createRecordAction", async (_p
 });
 
 export async function deleteRecordAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) redirect("/login");
   const recordId = formData.get("recordId");
   if (typeof recordId !== "string" || recordId.length > 64) redirect("/patient/documents");

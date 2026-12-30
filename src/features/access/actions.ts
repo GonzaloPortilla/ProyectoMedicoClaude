@@ -1,6 +1,6 @@
 "use server";
 
-import { withFormErrors } from "@/server/action-errors";
+import { PERSON_CHANGED_ERROR, withFormErrors } from "@/server/action-errors";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { zodFieldErrors, type FormState } from "@/lib/form";
@@ -24,9 +24,11 @@ const str = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
 
 export type LinkCodeState = { code?: string; expiresAt?: string; error?: string };
 
-export async function generateLinkCodeAction(): Promise<LinkCodeState> {
-  const ctx = await authorizePatient();
+/** `shownPersonId`: persona que muestra la pantalla. Si cambió en otra pestaña, no se genera nada. */
+export async function generateLinkCodeAction(shownPersonId?: string): Promise<LinkCodeState> {
+  const ctx = await authorizePatient("share");
   if (!ctx) return { error: "No tenés permiso para realizar esta acción." };
+  if (shownPersonId !== undefined && shownPersonId !== ctx.patientId) return { error: PERSON_CHANGED_ERROR };
   const { code, expiresAt } = await generateLinkCode(ctx.patientId);
   // Se registra la creación, nunca el código.
   await audit({ action: "LINK_CODE_CREATED", actorType: "PATIENT", actorUserId: ctx.user.id, subjectPatientId: ctx.patientId, resourceType: "LINK_CODE" }, await requestContext());
@@ -34,16 +36,17 @@ export async function generateLinkCodeAction(): Promise<LinkCodeState> {
   return { code, expiresAt: expiresAt.toISOString() };
 }
 
-export async function cancelLinkCodeAction(): Promise<LinkCodeState> {
-  const ctx = await authorizePatient();
+export async function cancelLinkCodeAction(shownPersonId?: string): Promise<LinkCodeState> {
+  const ctx = await authorizePatient("share");
   if (!ctx) return { error: "No tenés permiso para realizar esta acción." };
+  if (shownPersonId !== undefined && shownPersonId !== ctx.patientId) return { error: PERSON_CHANGED_ERROR };
   await cancelLinkCodes(ctx.patientId);
   revalidatePath("/patient/doctors");
   return {};
 }
 
 export async function rejectRequestAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) redirect("/login");
   await rejectRequest(ctx.patientId, str(formData.get("requestId")).slice(0, 64), ctx.user.id, await requestContext());
   revalidatePath("/patient", "layout");
@@ -51,7 +54,7 @@ export async function rejectRequestAction(formData: FormData): Promise<void> {
 }
 
 export const approveRequestAction = withFormErrors("approveRequestAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) return FORBIDDEN;
   const parsed = approveRequestSchema.safeParse({
     requestId: str(formData.get("requestId")),
@@ -72,7 +75,7 @@ export const approveRequestAction = withFormErrors("approveRequestAction", async
 });
 
 export async function revokeGrantAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) redirect("/login");
   const ok = await revokeGrant(ctx.patientId, ctx.user.id, str(formData.get("grantId")).slice(0, 64), await requestContext());
   revalidatePath("/patient", "layout");

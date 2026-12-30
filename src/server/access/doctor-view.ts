@@ -16,7 +16,7 @@ export async function getPatientOverviewForDoctor(access: DoctorAccess) {
   const has = (k: string) => sections.has(k);
 
   const [identity, general, allergies, conditions, medications, familyHistory] = await Promise.all([
-    db.patientProfile.findUniqueOrThrow({ where: { id: pid }, select: { user: { select: { firstName: true, lastName: true } } } }),
+    db.patientProfile.findUniqueOrThrow({ where: { id: pid }, select: { firstName: true, lastName: true } }),
     has("GENERAL")
       ? db.patientProfile.findUnique({ where: { id: pid }, select: { dateOfBirth: true, sex: true, healthProfile: { select: { bloodType: true, heightCm: true, weightKg: true } } } })
       : null,
@@ -26,7 +26,7 @@ export async function getPatientOverviewForDoctor(access: DoctorAccess) {
     has("FAMILY_HISTORY") ? db.familyHistory.findMany({ where: { patientId: pid }, orderBy: { createdAt: "desc" } }) : null,
   ]);
 
-  return { name: identity.user, general, allergies, conditions, medications, familyHistory };
+  return { name: identity, general, allergies, conditions, medications, familyHistory };
 }
 
 export async function getTimelineForDoctor(access: DoctorAccess) {

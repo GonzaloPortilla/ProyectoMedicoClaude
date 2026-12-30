@@ -11,7 +11,7 @@ import { createEvent, deleteEvent } from "@/server/calendar/service";
 const FORBIDDEN: FormState = { status: "error", message: "No tenés permiso para realizar esta acción." };
 
 export const createEventAction = withFormErrors("createEventAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const get = (k: string) => {
     const v = formData.get(k);
@@ -39,7 +39,7 @@ export const createEventAction = withFormErrors("createEventAction", async (_pre
 });
 
 export async function deleteEventAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const id = formData.get("id");
   if (typeof id !== "string" || id.length > 64) return;

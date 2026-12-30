@@ -10,6 +10,11 @@ import { requireUser } from "@/server/auth/dal";
 import { listGrantsForPatient } from "@/server/access/requests";
 import { sweepExpiredGrants } from "@/server/access/expiry";
 import { db } from "@/server/db";
+import { Alert } from "@/components/ui/alert";
+import { requirePatient } from "@/server/patient/context";
+import { cancelAccountDeletionAction } from "@/features/settings/actions";
+import { DeleteAccountForm } from "@/features/settings/components/delete-account-form";
+import { DELETION_GRACE_DAYS } from "@/server/privacy/deletion";
 
 export const metadata: Metadata = { title: "Privacidad" };
 
@@ -20,10 +25,22 @@ const PRINCIPLES = [
   { Icon: Eye, title: "Todo queda registrado", text: "Cada acceso a tu información queda en tu registro de actividad y no se puede borrar." },
 ];
 
+const EXPORTS = [
+  { format: "zip", title: "Paquete completo (ZIP)", text: "Documentos originales, informes, datos estructurados, línea de tiempo, resumen en PDF y una exportación FHIR experimental.", cta: "Descargar ZIP" },
+  { format: "pdf", title: "Resumen legible (PDF)", text: "Tu historia resumida para leer, imprimir o llevar a una consulta.", cta: "Descargar PDF" },
+  { format: "json", title: "Datos estructurados (JSON)", text: "Toda la información en un formato abierto, para llevarla a otro sistema.", cta: "Descargar JSON" },
+] as const;
+
 export default async function SettingsPrivacyPage() {
   const user = await requireUser();
   const isPatient = user.roles.includes("PATIENT");
-  const patient = isPatient ? await db.patientProfile.findUnique({ where: { userId: user.id }, select: { id: true } }) : null;
+  const isAdmin = user.roles.includes("ADMIN");
+  // Pacientes: la persona ACTIVA (la propia o una a cargo).
+  const ctx = isPatient ? await requirePatient() : null;
+  const patient = ctx ? { id: ctx.patientId } : null;
+  const canExport = !!ctx?.person.caps.has("manage");
+  const exportName = ctx && !ctx.person.own ? `${ctx.person.firstName} ${ctx.person.lastName}` : null;
+  const deletion = await db.user.findUnique({ where: { id: user.id }, select: { deletionScheduledFor: true } });
   if (patient) await sweepExpiredGrants();
   const grants = patient ? await listGrantsForPatient(patient.id) : null;
 
@@ -84,17 +101,66 @@ export default async function SettingsPrivacyPage() {
         </CardBody>
       </Card>
 
-      <Card>
-        <CardHeader title="Tus datos" description="Descargá una copia de toda la información que guardamos sobre vos, en formato JSON." />
-        <CardBody>
-          <form method="post" action="/api/export">
-            <Button type="submit" variant="secondary">
-              <Download className="size-4" /> Descargar mis datos
-            </Button>
-          </form>
-          <p className="mt-3 text-[13px] text-muted">
-            Incluye tu perfil, tu información de salud, tus registros e informes, los accesos que otorgaste y tu actividad. Los archivos se listan con sus datos; podés descargarlos desde cada estudio. Para eliminar tu cuenta, escribinos a soporte.
-          </p>
+      <Card id="tus-datos">
+        <CardHeader
+          title={exportName ? `Descargar la información de ${exportName}` : "Descargar mi información"}
+          description="Tus datos son tuyos. Llevalos donde quieras, en formatos abiertos, sin pedir permiso a nadie."
+        />
+        <CardBody className="space-y-4">
+          {canExport ? (
+            <div className="grid gap-3 sm:grid-cols-3">
+              {EXPORTS.map((x) => (
+                <form key={x.format} method="post" action="/api/export" className="flex flex-col gap-2 rounded-xl p-4 ring-1 ring-line ring-inset">
+                  <input type="hidden" name="format" value={x.format} />
+                  <p className="text-sm font-semibold text-ink">{x.title}</p>
+                  <p className="flex-1 text-[13px] text-muted">{x.text}</p>
+                  <Button type="submit" variant={x.format === "zip" ? "primary" : "secondary"} size="sm">
+                    <Download className="size-4" /> {x.cta}
+                  </Button>
+                </form>
+              ))}
+            </div>
+          ) : isPatient ? (
+            <p className="text-sm text-muted">Para exportar la información de este perfil necesitás permiso de gestión.</p>
+          ) : (
+            <form method="post" action="/api/export">
+              <input type="hidden" name="format" value="json" />
+              <Button type="submit" variant="secondary">
+                <Download className="size-4" /> Descargar los datos de mi cuenta (JSON)
+              </Button>
+            </form>
+          )}
+          <p className="text-[13px] text-muted">Cada descarga queda registrada en tu actividad. El paquete se genera en el momento y no queda guardado en Vitalia.</p>
+        </CardBody>
+      </Card>
+
+      <Card id="eliminar-cuenta">
+        <CardHeader title="Eliminar mi cuenta" description="Pensado para que no pierdas nada por error y para no borrar lo que la ley obliga a conservar." />
+        <CardBody className="space-y-4 text-sm text-ink-soft">
+          {deletion?.deletionScheduledFor ? (
+            <>
+              <Alert tone="error">
+                Pediste eliminar tu cuenta. Se eliminará el <strong>{formatDateTime(deletion.deletionScheduledFor)}</strong>. Hasta entonces podés seguir usándola, descargar tu información o cancelar.
+              </Alert>
+              <form action={cancelAccountDeletionAction}>
+                <Button type="submit" variant="secondary">
+                  Cancelar la eliminación
+                </Button>
+              </form>
+            </>
+          ) : (
+            <>
+              <ul className="list-disc space-y-1 pl-5">
+                <li>Tenés {DELETION_GRACE_DAYS} días para arrepentirte. Te recomendamos descargar tu información antes.</li>
+                <li>Al pedirla, se cortan de inmediato los accesos de médicos, los enlaces compartidos y el QR de emergencia.</li>
+                <li>Se elimina lo que cargaste vos: estudios, archivos, medicación, alergias, agenda, mediciones y recordatorios.</li>
+                <li>Los informes firmados por profesionales se conservan en custodia (la ley obliga a conservarlos), sin acceso desde la app.</li>
+                <li>El registro de auditoría se conserva: no contiene datos clínicos y no se puede alterar.</li>
+                <li>Si sos la única persona que administra a alguien a cargo, primero tenés que sumar otro responsable.</li>
+              </ul>
+              {isAdmin ? <p>Las cuentas de administración se dan de baja con el procedimiento interno.</p> : <DeleteAccountForm />}
+            </>
+          )}
         </CardBody>
       </Card>
     </div>

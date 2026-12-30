@@ -13,7 +13,7 @@ import { db } from "@/server/db";
 export const metadata: Metadata = { title: "Subir estudio" };
 
 export default async function NewDocumentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("edit");
   const [categories, institutions, { category, manual }] = await Promise.all([
     listActiveCategories(),
     db.institution.findMany({ where: { patientId }, orderBy: { name: "asc" }, select: { name: true } }),

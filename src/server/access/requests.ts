@@ -1,5 +1,6 @@
 import "server-only";
 import { notify } from "@/server/notifications/notify";
+import { notificationTargets } from "@/server/persons/access";
 import type { AccessAction } from "@/generated/prisma/enums";
 import { db } from "@/server/db";
 import { consumeLinkCode } from "@/server/access/codes";
@@ -62,9 +63,9 @@ export async function createAccessRequest(
     ctx,
   );
   // Aviso al paciente (sólo el nombre del médico: nada clínico).
-  if (patient?.userId) {
+  for (const target of await notificationTargets(patientId, "share")) {
     const doctor = await db.user.findUnique({ where: { id: doctorUserId }, select: { firstName: true, lastName: true } });
-    await notify(patient.userId, "access", { type: "ACCESS_REQUEST", title: `${doctorTitle(doctor)} solicitó acceso a tu información.`, href: "/patient/doctors", dedupeKey: `access-request:${request.id}` }).catch(() => undefined);
+    await notify(target, "access", { type: "ACCESS_REQUEST", title: `${doctorTitle(doctor)} solicitó acceso a tu información.`, href: "/patient/doctors", dedupeKey: `access-request:${request.id}` }).catch(() => undefined);
   }
   return { ok: true, data: { requestId: request.id } };
 }
@@ -224,7 +225,7 @@ export async function listActiveGrantsForDoctor(doctorUserId: string) {
   return db.accessGrant.findMany({
     where: { doctorUserId, ...activeGrantWhere(now) },
     orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }],
-    select: { ...grantListSelect, patient: { select: { id: true, user: { select: { firstName: true, lastName: true } } } } },
+    select: { ...grantListSelect, patient: { select: { id: true, firstName: true, lastName: true } } },
   });
 }
 
@@ -232,7 +233,7 @@ export async function listPendingRequestsForDoctor(doctorUserId: string) {
   return db.accessRequest.findMany({
     where: { doctorUserId, ...pendingWhere() },
     orderBy: { createdAt: "desc" },
-    select: { id: true, createdAt: true, expiresAt: true, patient: { select: { user: { select: { firstName: true, lastName: true } } } } },
+    select: { id: true, createdAt: true, expiresAt: true, patient: { select: { firstName: true, lastName: true } } },
   });
 }
 

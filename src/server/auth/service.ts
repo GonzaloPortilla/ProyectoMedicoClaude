@@ -96,7 +96,7 @@ export async function registerPatient(
         firstName: input.firstName,
         lastName: input.lastName,
         roles: { create: { role: "PATIENT" } },
-        patientProfile: { create: {} },
+        patientProfile: { create: { firstName: input.firstName, lastName: input.lastName } },
       },
       select: { id: true },
     });

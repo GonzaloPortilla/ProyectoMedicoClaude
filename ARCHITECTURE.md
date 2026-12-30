@@ -196,6 +196,41 @@ Profesional abre /s/<token> ─▶ resolveShareToken (en CADA request: vigente, 
 - **Métricas personales** (`src/server/metrics/`, `src/features/metrics/`): tabla propia; Evolución las suma como indicadores `manual:TIPO` o superpuestas (glucemia) con otro trazo y en una tabla aparte.
 - **Agenda** (`src/server/calendar/`): eventos del paciente (fecha exacta o sólo mes), próximos recordatorios y vencimientos de accesos.
 
+## Familia, instituciones y portabilidad (Fase 10)
+
+### Cuenta ≠ persona
+- `User` es una **cuenta** (credenciales, roles, sesiones). `PatientProfile` es una **persona** con historia clínica. La persona titular de una cuenta tiene `userId`; una persona a cargo sin cuenta tiene `userId = null` y `createdByUserId`.
+- Una cuenta administra a otras personas mediante `CaregiverLink` (muchos a muchos, con permisos). Nunca hay un `parentId` en la persona: un chico puede tener dos responsables y un adulto mayor, varios.
+- `src/server/persons/access.ts` resuelve el acceso: `resolvePersonAccess(userId, patientId)` → titular (todas las capacidades) o vínculo `ACTIVE` (sus capacidades) o nada. También `accountPersons`, `personIsActive` (para enlaces y QR de una persona sin cuenta) y `notificationTargets` (a quién avisar sobre una persona).
+
+### Persona activa y capacidades
+- La sesión guarda `activePatientId`. `src/server/patient/context.ts` lo revalida en **cada request**: si el vínculo dejó de estar activo, vuelve al perfil propio y limpia el campo.
+- Páginas: `requirePatient(cap)` (redirige con aviso si falta la capacidad). Acciones y rutas: `authorizePatient(cap, formData)` (devuelve `null`). Capacidades: `view`, `edit`, `share`, `manage` (cualquier permiso implica `view`). Matriz completa en SECURITY.md.
+- **Protección entre pestañas**: `PersonFormGuard` (cliente, en el layout) estampa `__person` en todos los formularios; `withFormErrors` y `authorizePatient` comparan con la persona activa del servidor y rechazan si difiere. Además: selector «Estás viendo: …» siempre visible y banner violeta cuando la persona no es la propia.
+- Médicos, enlaces, QR y asistente siguen recibiendo un `patientId` explícito y no conocen los vínculos familiares.
+
+### Ciclo del vínculo
+`PENDING` (declarado) → `VERIFIED` (administración revisó documentación, o la persona con cuenta lo consintió al invitar) → `ACTIVE` (el responsable aceptó) → `REVOKED`. `src/server/persons/links.ts` concentra las transiciones, sus reglas (nadie verifica lo propio, corresponsables no se expulsan) y la auditoría.
+
+### Mayoría de edad (política documentada, sin automatismos)
+Vitalia **no** transfiere el control al cumplir 18 años: la edad no prueba capacidad ni identidad. Procedimiento previsto (no implementado como flujo):
+1. La persona crea su cuenta y verifica su identidad.
+2. Administración vincula la cuenta a su `PatientProfile` existente (`userId`), sin copiar ni mover datos: **se preserva la historia completa y la auditoría**.
+3. La persona pasa a ser titular y decide qué responsables conservan acceso y con qué permisos; los vínculos que no confirme se revocan (quedan en el historial).
+4. Lo cargado antes por los responsables mantiene su procedencia (quién y cuándo). Los permisos previos a médicos se revisan con la persona.
+
+### Instituciones, profesionales y procedencia
+- `HealthcareOrganization`: catálogo global curado por administración (hospital, clínica, laboratorio, centro diagnóstico, consultorio, farmacia, otro). La `Institution` de cada paciente (texto que escribió) se vincula sólo ante una coincidencia exacta y única (`matchOrganization`).
+- `HealthcareProfessional`: ficha estructurada (nombre, matrícula, jurisdicción, especialidad, institución, estado de verificación), sincronizada desde la verificación manual del médico. Los informes y registros de médicos guardan `professionalId`.
+- `src/server/provenance/service.ts` responde quién, cuándo, de dónde, si se modificó, si fue automático y quién confirmó. Detalle en INTEROPERABILITY.md.
+
+### Portabilidad y eliminación
+- `POST /api/export` (`format=json|pdf|zip`). `src/server/privacy/export.ts` arma la exportación de una persona; `src/server/portability/zip.ts` es un escritor ZIP por streaming (deflate, CRC32, UTF-8) y `package.ts` define el contenido: `LEEME.txt`, `datos/vitalia.json`, `datos/metadatos.json` (hash de cada archivo), `datos/linea-de-tiempo.json`, `resumen/resumen.pdf`, `informes/*.txt`, `documentos/<fecha> <título>/<original>` y `fhir/bundle.json` (experimental).
+- `src/server/privacy/deletion.ts`: solicitud con gracia, purga por categorías desde la cola (`privacy.purge-accounts`, cada hora). Decisiones en SECURITY.md §4.15.
+
+### Conectores
+`src/server/connectors/`: interfaz `HealthDataConnector`, un conector **simulado** y `ingestExternalBundle` (idempotencia, versiones, procedencia, todo pendiente de revisión). Ver INTEROPERABILITY.md.
+
 ## Autenticación y sesiones
 
 - Contraseñas con **Argon2id** (parámetros OWASP) y re-hash automático.
@@ -209,7 +244,7 @@ Profesional abre /s/<token> ─▶ resolveShareToken (en CADA request: vigente, 
 | Capa | Mecanismo |
 | --- | --- |
 | Rol | `requireRole` / `authorizeRole` (`src/server/auth/dal.ts`), que también exige MFA si el rol la requiere |
-| Propiedad (paciente) | `requirePatient` / `authorizePatient`: el `patientId` sale de la sesión; todas las consultas filtran por él |
+| Persona (paciente) | `requirePatient(cap)` / `authorizePatient(cap, formData)`: la persona activa sale de la sesión y se revalida contra el vínculo en cada request; todas las consultas filtran por ese `patientId` |
 | Acceso médico | `getDoctorAccess` (`src/server/access/policy.ts`): grant activo, no revocado, no vencido, médico verificado. Permisos = recurso + clave + acción |
 | Archivos | `findAccessibleFile` + enlace firmado (`src/server/files`) |
 | Administración | Rol `ADMIN` con consultas de `select` explícito, sin datos clínicos |
@@ -237,6 +272,9 @@ Profesional abre /s/<token> ─▶ resolveShareToken (en CADA request: vigente, 
 | Política de acceso única sin caché | Revocación y vencimiento inmediatos, fáciles de testear |
 | Archivos servidos por la app (no URLs prefirmadas) | Cada lectura pasa por la autorización y la auditoría |
 | Auditoría sin claves foráneas | Sobrevive a bajas de usuarios y ninguna cascada la modifica |
+| Cuenta y persona separadas + vínculos con capacidades | Familias reales (varios responsables, personas sin cuenta) sin duplicar historias ni compartir contraseñas |
+| Verificación humana de vínculos | Declarar una relación no prueba nada; la app no asume parentesco ni tutela |
+| Exportación con FHIR, sin servidor FHIR | Portabilidad real hoy, sin la superficie de ataque ni el costo de una API pública |
 
 ## Testing
 

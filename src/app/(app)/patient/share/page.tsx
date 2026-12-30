@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Accesos compartidos" };
 const STATUS = { active: { label: "Vigente", tone: "brand" }, expired: { label: "Vencido", tone: "neutral" }, revoked: { label: "Revocado", tone: "red" } } as const;
 
 export default async function SharesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("share");
   const [links, categories, { revoked }] = await Promise.all([listShareLinks(patientId), listActiveCategories(), searchParams]);
   const names = new Map(categories.map((c) => [c.slug, c.name]));
   const active = links.filter((l) => l.status === "active");

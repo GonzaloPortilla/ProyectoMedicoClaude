@@ -29,7 +29,7 @@ function Section({ icon: Icon, title, children }: { icon: typeof Droplet; title:
 const none = <span className="text-muted">Sin datos cargados</span>;
 
 export default async function EmergencyPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { user, patientId } = await requirePatient();
+  const { patientId, person } = await requirePatient("share");
   const [h, qrState, { qr: qrNotice }] = await Promise.all([getHealthOverview(patientId), getEmergencyQr(patientId), searchParams]);
   const qrImage = qrState.url ? await qrDataUrl(qrState.url) : null;
   const e = h.emergency;
@@ -74,7 +74,7 @@ export default async function EmergencyPage({ searchParams }: { searchParams: Pr
               <Siren className="size-5" />
               <div className="min-w-0">
                 <p className="text-xs font-medium tracking-wide text-white/80 uppercase">Ficha de emergencia</p>
-                <p className="truncate font-semibold">{settings.showIdentity ? fullName(user) : "Titular no identificado"}</p>
+                <p className="truncate font-semibold">{settings.showIdentity ? fullName(person) : "Titular no identificado"}</p>
               </div>
             </div>
             <CardBody className="divide-y divide-line">

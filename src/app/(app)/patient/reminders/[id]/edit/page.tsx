@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Editar recordatorio" };
 const iso = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : "");
 
 export default async function EditReminderPage({ params }: { params: Promise<{ id: string }> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("edit");
   const { id } = await params;
   const r = await getReminder(patientId, id);
   if (!r) notFound();

@@ -7,6 +7,7 @@ import { decrypt, encrypt, hmac, safeEqual } from "@/server/crypto/keys";
 import { hashPassword, verifyPassword } from "@/server/auth/password";
 import { HEALTH_SECTION_KEYS, type ResourceRef } from "@/features/access/resources";
 import { hashToken, isTokenShape, isWeakPin, newPin, newToken } from "@/server/sharing/tokens";
+import { personIsActive } from "@/server/persons/access";
 
 /**
  * ENLACES PARA PROFESIONALES EXTERNOS (sin cuenta).
@@ -170,18 +171,18 @@ export async function resolveShareToken(token: unknown, now: Date = new Date()):
       expiresAt: true,
       revokedAt: true,
       resources: { select: { resourceType: true, resourceKey: true } },
-      patient: { select: { user: { select: { firstName: true, lastName: true, status: true } } } },
+      patient: { select: { firstName: true, lastName: true } },
     },
   });
   if (!link) return { status: "invalid" };
-  if (link.revokedAt || link.patient.user.status !== "ACTIVE") return { status: "revoked" };
+  if (link.revokedAt || !(await personIsActive(link.patientId))) return { status: "revoked" };
   if (link.expiresAt <= now) return { status: "expired" };
   const permissions = new Set(link.resources.map((r) => `${r.resourceType}:${r.resourceKey}:VIEW` as PermissionKey));
   return {
     status: "ok",
     linkId: link.id,
     patientId: link.patientId,
-    patientName: `${link.patient.user.firstName} ${link.patient.user.lastName}`,
+    patientName: `${link.patient.firstName} ${link.patient.lastName}`,
     expiresAt: link.expiresAt,
     needsPin: !!link.pinHash,
     label: link.label,

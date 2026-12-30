@@ -86,10 +86,21 @@ Usá **dos ventanas**: una normal (paciente) y otra de incógnito (médico). La 
 42. **Importar estudios** → **Nueva importación**: arrastrá varios archivos de `docs/samples/` y uno que no sea PDF/imagen. «Subiendo 3 de 6…», luego «Procesando X de N» y al final «N procesados · N necesitan revisión · 1 falló». El archivo roto no frena a los demás. En el historial: «Importación dd/mm/aaaa — N documentos».
 43. **Notificaciones** (campana): «Terminamos de procesar tu importación», «Dr. Pérez solicitó acceso…» (si pediste acceso con el código), vencimientos de accesos. **Configuración → Notificaciones**: categorías, aviso de vencimiento, email opcional (apagado por defecto, genérico y con tope diario).
 
+## 10. Familia, procedencia y tus datos (Fase 10)
+
+44. Martín → selector **«Estás viendo: Martín Demo ▼»** (arriba a la izquierda; en el celular, en el encabezado) → **Hijo Demo**. Aparece el banner violeta «Estás viendo el perfil de Hijo Demo…». Mi salud muestra **sólo** lo del hijo (Amoxicilina, asma, Salbutamol).
+45. **Mi familia**: Hijo Demo con vínculo *Activo*; en «Responsables de Hijo Demo», **Paula Demo** *Pendiente de verificación*. Leé el recuadro «Cómo funciona» y la política de **mayoría de edad**.
+46. **Protección entre pestañas**: con Hijo Demo activo, abrí *Agregar alergia* en Mi salud. En otra pestaña cambiá a Martín Demo. Volvé y guardá: «Cambiaste de perfil en otra pestaña…» y no se guarda nada.
+47. Entrá como `admin@demo.local` → **Vínculos**: el pedido de Paula con la documentación declarada, **sin datos de salud** → *Verificar vínculo*. Como Paula → **Mi familia** → *Acepto la responsabilidad* → **Aceptar**: ahora Hijo Demo aparece en su selector, sólo con permiso de ver (no entra a «Mis médicos» del hijo).
+48. **Instituciones** (administración): catálogo con hospital, laboratorio, centro de imágenes, clínica y farmacia demo.
+49. Un estudio de Martín → tarjeta **Procedencia**: quién lo cargó, institución del catálogo, profesional con matrícula, extracción automática y quién confirmó los resultados.
+50. **Importar estudios** → *Conectores* → **Laboratorio Demo (simulado)**: trae un perfil lipídico con sus resultados **pendientes de revisión**. Importarlo de nuevo no lo duplica.
+51. **Configuración → Privacidad** → **Descargar ZIP** (originales, informes, datos, metadatos con hash, línea de tiempo, resumen PDF y FHIR), **PDF** o **JSON**. Con Hijo Demo activo descarga sólo lo del hijo.
+52. **Eliminar mi cuenta** (con Carla): contraseña + «ELIMINAR» → 30 días de gracia, accesos de terceros cortados → **Cancelar la eliminación**. Martín no puede eliminar la suya mientras sea el único responsable activo de Hijo Demo.
+
 ## Extras (si hay tiempo)
 
 - **Administración**: `admin@demo.local` → *Médicos* → aprobá o rechazá a la Dra. Laura Gómez (el rechazo exige un motivo). El administrador **no** puede ver información médica.
 - **Seguridad**: *Configuración → Seguridad* → activá la verificación en dos pasos con una app de autenticación; cerrá sesiones en otros dispositivos.
-- **Privacidad**: *Configuración → Privacidad* → **Descargar mis datos** (JSON).
 - **Celular**: abrí la app en el teléfono (misma red, `http://IP-de-tu-PC:3000`) o en el modo responsive del navegador: barra inferior, filtros plegables, carga de estudios con la cámara.
 - **Vencimiento**: al autorizar podés elegir *1 hora*; al vencer, el acceso se bloquea solo y queda en la actividad como "Venció el acceso de…".

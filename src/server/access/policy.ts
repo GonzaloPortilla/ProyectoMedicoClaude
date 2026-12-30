@@ -37,6 +37,8 @@ export function activeGrantWhere(now: Date) {
     startsAt: { lte: now },
     OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     doctor: { status: "ACTIVE" as const, doctorProfile: { verificationStatus: "VERIFIED" as const } },
+    // Fase 10: una persona eliminada (o en purga) no tiene accesos vigentes.
+    patient: { deletedAt: null },
   };
 }
 

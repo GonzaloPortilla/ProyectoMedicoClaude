@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { db } from "@/server/db";
+import { ensureProfessionalForDoctor } from "@/server/catalog/professionals";
 import { can, type DoctorAccess } from "@/server/access/policy";
 import { audit, type AuditContext } from "@/server/audit/log";
 import { stripMetadata } from "@/server/files/sanitize";
@@ -60,6 +61,8 @@ export async function createReport(
   const { specialty, licenseNumber, jurisdiction } = doctor.doctorProfile;
   try {
     const result = await db.$transaction(async (tx) => {
+      // Fase 10: profesional estructurado (matrícula, jurisdicción, especialidad), además del texto.
+      const professionalId = await ensureProfessionalForDoctor(access.doctorUserId, tx);
       const record = await tx.medicalRecord.create({
         data: {
           patientId: access.patientId,
@@ -70,6 +73,7 @@ export async function createReport(
           professionalName: `${authorName} (${licenseNumber})`,
           source: "DOCTOR",
           createdById: access.doctorUserId,
+          professionalId,
           searchText: searchTextFor(input.title, category.name, specialty, authorName, input.content),
           files: stored
             ? { create: { patientId: access.patientId, storageKey: stored.key, originalName: stored.safeName, mimeType: stored.mime, sizeBytes: stored.size, sha256: stored.sha256, uploadedById: access.doctorUserId } }
@@ -86,6 +90,7 @@ export async function createReport(
           licenseNumber,
           licenseJurisdiction: jurisdictionName(jurisdiction),
           specialty,
+          professionalId,
           versions: { create: { version: 1, title: input.title, content: input.content, contentSha256: sha(input.content), createdById: access.doctorUserId } },
         },
         select: { id: true },

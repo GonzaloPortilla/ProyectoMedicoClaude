@@ -30,7 +30,7 @@ const NOTICES: Record<string, string> = {
 };
 
 export default async function ReviewDocumentPage({ params, searchParams }: { params: Promise<{ recordId: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { user, patientId } = await requirePatient();
+  const { user, patientId } = await requirePatient("edit");
   const [{ recordId }, { saved }] = await Promise.all([params, searchParams]);
   // Filtra por el paciente de la sesión: el estudio de otro paciente responde 404.
   const data = await getReviewData(patientId, recordId);

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/server/db";
+import { canAccessPerson } from "@/server/persons/access";
 import { hasRole } from "@/server/auth/roles";
 import { validateSessionToken } from "@/server/auth/session";
 import { canViewCategory } from "@/server/access/doctor-view";
@@ -37,7 +38,7 @@ export type AccessibleFile = {
 /**
  * Única puerta de acceso a un archivo médico.
  *
- * 1. El paciente dueño puede leer sus archivos.
+ * 1. El paciente dueño puede leer sus archivos (y un responsable con vínculo ACTIVE y permiso de ver).
  * 2. Un médico puede leerlo sólo con un acceso VIGENTE sobre ese paciente y permiso VIEW
  *    sobre la categoría del registro.
  * 3. Nadie más (incluido el administrador).
@@ -60,6 +61,8 @@ export async function findAccessibleFile(requester: FileRequester, fileId: strin
   };
 
   if (hasRole(requester.roles, "PATIENT") && file.patient.userId === requester.id) return { ...base, via: "owner", grantId: null };
+  // Fase 10: responsable con vínculo ACTIVE y permiso de ver sobre esa persona.
+  if (hasRole(requester.roles, "PATIENT") && (await canAccessPerson(requester.id, file.patientId, "view"))) return { ...base, via: "owner", grantId: null };
 
   if (hasRole(requester.roles, "DOCTOR")) {
     const access = await getDoctorAccess(requester.id, file.patientId);

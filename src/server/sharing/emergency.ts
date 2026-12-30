@@ -5,6 +5,7 @@ import { env } from "@/server/env";
 import { audit, type AuditContext } from "@/server/audit/log";
 import { decrypt, encrypt } from "@/server/crypto/keys";
 import { hashToken, isTokenShape, newToken } from "@/server/sharing/tokens";
+import { personIsActive } from "@/server/persons/access";
 
 /**
  * QR DE EMERGENCIA (opcional, nunca automático).
@@ -59,7 +60,8 @@ export async function resolveEmergencyToken(token: unknown, ctx: AuditContext = 
     where: { id: p.patientId },
     select: {
       dateOfBirth: true,
-      user: { select: { firstName: true, lastName: true, status: true } },
+      firstName: true,
+      lastName: true,
       healthProfile: { select: { bloodType: true } },
       allergies: p.showAllergies ? { orderBy: { severity: "desc" }, select: { name: true, severity: true, reaction: true } } : false,
       conditions: p.showConditions ? { where: { status: "ACTIVE" }, select: { name: true } } : false,
@@ -68,7 +70,7 @@ export async function resolveEmergencyToken(token: unknown, ctx: AuditContext = 
       emergencyContacts: p.showEmergencyContacts ? { select: { name: true, relationship: true, phone: true } } : false,
     },
   });
-  if (patient.user.status !== "ACTIVE") return null;
+  if (!(await personIsActive(p.patientId))) return null;
   let age: number | null = null;
   if (patient.dateOfBirth) {
     const d = patient.dateOfBirth;
@@ -76,7 +78,7 @@ export async function resolveEmergencyToken(token: unknown, ctx: AuditContext = 
   }
   await audit({ action: "EMERGENCY_PROFILE_VIEWED", actorType: "ANONYMOUS", subjectPatientId: p.patientId, resourceType: "EMERGENCY_PROFILE", resourceId: p.patientId }, ctx);
   return {
-    identity: p.showIdentity ? { name: `${patient.user.firstName} ${patient.user.lastName}`, age } : null,
+    identity: p.showIdentity ? { name: `${patient.firstName} ${patient.lastName}`, age } : null,
     bloodType: p.showBloodType ? (patient.healthProfile?.bloodType ?? null) : undefined,
     allergies: p.showAllergies ? (patient.allergies ?? []) : null,
     conditions: p.showConditions ? (patient.conditions ?? []).map((c) => c.name) : null,

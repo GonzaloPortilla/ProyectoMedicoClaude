@@ -22,7 +22,7 @@ export default async function DoctorEvolutionPage({ params, searchParams }: { pa
   // Sólo mediciones confirmadas de categorías con permiso VIEW: el filtro está en la consulta.
   const indicators = await listIndicatorsForDoctor(access);
   const selected = indicators.find((x) => x.key === i) ?? indicators[0];
-  const patient = await db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { user: { select: { firstName: true, lastName: true } } } });
+  const patient = await db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { firstName: true, lastName: true } });
   const series = selected ? await getIndicatorSeriesForDoctor(access, selected.key) : [];
   await audit(
     { action: "MEASUREMENTS_VIEWED", actorType: "DOCTOR", actorUserId: user.id, subjectPatientId: patientId, resourceType: "PATIENT", resourceId: patientId, grantId: access.grantId, metadata: { resultCount: series.length } },
@@ -35,7 +35,7 @@ export default async function DoctorEvolutionPage({ params, searchParams }: { pa
         eyebrow={
           <span className="inline-flex items-center gap-1">
             <Link href={`/doctor/patients/${patientId}`} className="hover:text-ink">
-              {fullName(patient.user)}
+              {fullName(patient)}
             </Link>
             <ChevronRight className="size-3.5" /> Evolución
           </span>

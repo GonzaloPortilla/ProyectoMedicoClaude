@@ -128,7 +128,7 @@ export default async function DoctorDashboardPage({ searchParams }: { searchPara
                       {expiring.map((g) => (
                         <li key={g.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                           <Link href={`/doctor/patients/${g.patient.id}`} className="truncate text-sm font-medium text-ink hover:text-brand-700">
-                            {fullName(g.patient.user)}
+                            {fullName(g.patient)}
                           </Link>
                           <span className="shrink-0 text-[13px] text-amber-700">{relativeExpiry(g.expiresAt)}</span>
                         </li>
@@ -157,10 +157,10 @@ export default async function DoctorDashboardPage({ searchParams }: { searchPara
                         <Link href={`/doctor/patients/${g.patient.id}`} className="block">
                           <Card className="p-4 transition-shadow hover:shadow-raised sm:p-5">
                             <div className="flex items-start gap-3">
-                              <Avatar user={g.patient.user} className="size-10 text-sm" />
+                              <Avatar user={g.patient} className="size-10 text-sm" />
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <p className="font-semibold tracking-tight text-ink">{fullName(g.patient.user)}</p>
+                                  <p className="font-semibold tracking-tight text-ink">{fullName(g.patient)}</p>
                                   <Badge tone="brand" dot>
                                     Acceso activo
                                   </Badge>
@@ -200,7 +200,7 @@ export default async function DoctorDashboardPage({ searchParams }: { searchPara
                       {pending.map((r) => (
                         <li key={r.id} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-medium text-ink">{fullName(r.patient.user)}</p>
+                            <p className="truncate text-sm font-medium text-ink">{fullName(r.patient)}</p>
                             <p className="text-[12px] text-muted">Enviada {formatDateTime(r.createdAt)}</p>
                           </div>
                           <CancelRequestButton requestId={r.id} />

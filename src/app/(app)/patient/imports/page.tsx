@@ -3,7 +3,9 @@ import Link from "next/link";
 import { ChevronRight, FolderInput, Plus } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Card } from "@/components/ui/card";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
+import { importFromConnectorAction } from "@/features/imports/actions";
+import { availableConnectors } from "@/server/connectors/mock-lab";
 import { EmptyState } from "@/components/ui/empty-state";
 import { SummaryLine } from "@/features/imports/components/summary-line";
 import { listImportBatches } from "@/server/imports/service";
@@ -12,7 +14,8 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Importaciones" };
 
 export default async function ImportsPage() {
-  const { patientId } = await requirePatient();
+  const { patientId, person } = await requirePatient();
+  const connectors = availableConnectors().map((c) => ({ id: c.id, displayName: c.displayName }));
   const batches = await listImportBatches(patientId);
   return (
     <>
@@ -49,6 +52,22 @@ export default async function ImportsPage() {
           </ul>
         </Card>
       )}
+      {connectors.length && person.caps.has("edit") ? (
+        <Card className="mt-5 p-5" data-testid="connectors">
+          <p className="text-sm font-semibold text-ink">Conectar con una institución <span className="ml-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-800">Experimental · simulado</span></p>
+          <p className="mt-1 text-[13px] text-muted">Todavía no hay integraciones reales con laboratorios ni hospitales. Este conector simulado muestra cómo llegaría la información: con su institución de origen, su identificador y su versión, y siempre pendiente de tu revisión.</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {connectors.map((c) => (
+              <form key={c.id} action={importFromConnectorAction}>
+                <input type="hidden" name="connectorId" value={c.id} />
+                <Button type="submit" size="sm" variant="secondary">
+                  Traer de {c.displayName}
+                </Button>
+              </form>
+            ))}
+          </div>
+        </Card>
+      ) : null}
     </>
   );
 }

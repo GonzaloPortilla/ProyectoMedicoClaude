@@ -79,7 +79,7 @@ export async function buildConsultationSummary(patientId: string, opts: SummaryO
   const [corpus, categories, patient] = await Promise.all([
     loadCorpus(scope),
     db.medicalCategory.findMany({ where: { isActive: true }, select: { slug: true, name: true } }),
-    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { dateOfBirth: true, user: { select: { firstName: true, lastName: true } } } }),
+    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { dateOfBirth: true, firstName: true, lastName: true } }),
   ]);
   const general = opts.specialty === "general";
   const specialtyName = general ? "General" : (categories.find((c) => c.slug === opts.specialty)?.name ?? "General");
@@ -194,7 +194,7 @@ export async function buildConsultationSummary(patientId: string, opts: SummaryO
 
   return {
     title: general ? "Resumen para consulta" : `Resumen para consulta de ${specialtyName.toLowerCase()}`,
-    patientName: `${patient.user.firstName} ${patient.user.lastName}`,
+    patientName: `${patient.firstName} ${patient.lastName}`,
     age,
     specialtyName,
     periodLabel: period.label,

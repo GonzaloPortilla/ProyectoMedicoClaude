@@ -35,7 +35,7 @@ function parse(formData: FormData) {
 }
 
 export const saveMedicationAction = withFormErrors("saveMedicationAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const parsed = parse(formData);
   if (!parsed.success) return { status: "error", fieldErrors: zodFieldErrors(parsed.error), values: safeValues(formData) };
@@ -48,7 +48,7 @@ export const saveMedicationAction = withFormErrors("saveMedicationAction", async
 });
 
 export const changeMedicationStatusAction = withFormErrors("changeMedicationStatusAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const parsed = statusChangeSchema.safeParse({ id: formData.get("id"), status: formData.get("status"), endedOn: formData.get("endedOn") ?? undefined });
   if (!parsed.success) return { status: "error", fieldErrors: zodFieldErrors(parsed.error) };
@@ -59,7 +59,7 @@ export const changeMedicationStatusAction = withFormErrors("changeMedicationStat
 });
 
 export async function deleteMedicationAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const id = formData.get("id");
   if (typeof id !== "string" || id.length > 64) return;

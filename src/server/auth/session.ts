@@ -52,6 +52,7 @@ export async function validateSessionToken(token: string, now: Date = new Date()
       publicId: true,
       expiresAt: true,
       lastSeenAt: true,
+      activePatientId: true,
       user: {
         select: {
           id: true,
@@ -82,6 +83,7 @@ export async function validateSessionToken(token: string, now: Date = new Date()
   return {
     sessionId: session.id,
     sessionPublicId: session.publicId,
+    activePatientId: session.activePatientId,
     user: { ...user, roles, mfaEnabled: !!mfaEnabledAt, emailVerified: !!emailVerifiedAt },
   };
 }

@@ -27,6 +27,9 @@ enum Role {
 enum UserStatus {
   ACTIVE
   SUSPENDED
+  /// Cuenta eliminada (Fase 10): sin credenciales ni datos personales; se conserva la fila
+  /// para la auditoría y los informes que deben conservarse.
+  DELETED
 }
 
 enum DoctorVerificationStatus {
@@ -103,6 +106,17 @@ model User {
   reportsAuthored         MedicalReport[]          @relation("ReportAuthor")
   reportVersions          MedicalReportVersion[]   @relation("ReportVersionAuthor")
 
+  // Fase 10 — personas a cargo, catálogos y eliminación de cuenta
+  caregiverLinks         CaregiverLink[]         @relation("CaregiverAccount")
+  caregiverLinksVerified CaregiverLink[]         @relation("CaregiverLinkVerifiedBy")
+  personsCreated         PatientProfile[]        @relation("PersonCreatedBy")
+  professionalProfile    HealthcareProfessional? @relation("ProfessionalAccount")
+  createdHealthEvents    HealthEvent[]           @relation("HealthEventCreatedBy")
+  /// Pedido de eliminación: la cuenta sigue activa hasta `deletionScheduledFor` (se puede cancelar).
+  deletionRequestedAt    DateTime?
+  deletionScheduledFor   DateTime?
+  deletedAt              DateTime?
+
   @@map("users")
 }
 
@@ -122,20 +136,34 @@ model UserRole {
   @@map("user_roles")
 }
 
+/// PERSONA (Fase 10). Una cuenta (`User`) puede ser titular de su propia persona (`userId`)
+/// y administrar otras mediante `CaregiverLink`. Una persona a cargo (p. ej. un hijo menor)
+/// puede no tener cuenta propia: `userId` es null.
 model PatientProfile {
-  id          String    @id @default(cuid())
-  userId      String    @unique
-  dateOfBirth DateTime? @db.Date
-  sex         Sex?
+  id              String    @id @default(cuid())
+  /// Cuenta titular (la propia persona). Null para una persona sin cuenta propia.
+  userId          String?   @unique
+  /// Nombre de la persona (para el titular, se mantiene sincronizado con su cuenta).
+  firstName       String    @default("")
+  lastName        String    @default("")
+  /// Cuenta que creó el perfil (para personas a cargo).
+  createdByUserId String?
+  /// Perfil dado de baja (eliminación de cuenta): se vacían los datos personales.
+  deletedAt       DateTime?
+  dateOfBirth     DateTime? @db.Date
+  sex             Sex?
   /// DNI u otro documento de identidad.
-  documentId  String?
-  phone       String?
-  province    String?
-  city        String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  documentId      String?
+  phone           String?
+  province        String?
+  city            String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user               User?               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdBy          User?               @relation("PersonCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  caregiverLinks     CaregiverLink[]
+  externalReferences ExternalReference[]
 
   // Información médica (Fase 2). Todo cuelga del paciente: la propiedad se verifica por patientId.
   healthProfile     HealthProfile?
@@ -211,20 +239,23 @@ model DoctorVerification {
 
 model Session {
   /// SHA-256 del token de sesión. El token en claro sólo existe en la cookie.
-  id          String   @id
+  id              String   @id
   /// Identificador no secreto para listar y cerrar sesiones desde la interfaz.
-  publicId    String   @unique @default(cuid())
-  userId      String
+  publicId        String   @unique @default(cuid())
+  userId          String
   /// Vencimiento absoluto.
-  expiresAt   DateTime
+  expiresAt       DateTime
   /// Última actividad (para el vencimiento por inactividad).
-  lastSeenAt  DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
   /// La sesión pasó el segundo factor (o el usuario no tiene MFA).
-  mfaVerified Boolean  @default(false)
-  createdAt   DateTime @default(now())
+  mfaVerified     Boolean  @default(false)
+  createdAt       DateTime @default(now())
   /// IP anonimizada (último octeto / últimos 80 bits en cero).
-  ipAddress   String?
-  userAgent   String?
+  ipAddress       String?
+  userAgent       String?
+  /// Persona que se está viendo (Fase 10). Se valida contra los vínculos en cada request;
+  /// null = la propia persona del titular.
+  activePatientId String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -311,14 +342,18 @@ model MedicalCategory {
 /// para no exponer a otros pacientes dónde se atiende alguien. Un catálogo global
 /// verificado puede agregarse más adelante.
 model Institution {
-  id             String   @id @default(cuid())
+  id             String            @id @default(cuid())
   patientId      String
   name           String
   /// Nombre normalizado (minúsculas, sin acentos) para deduplicar.
   normalizedName String
-  createdAt      DateTime @default(now())
+  /// Fase 10: tipo y vínculo opcional con el catálogo estructurado (compatibilidad: puede quedar vacío).
+  type           OrganizationType?
+  organizationId String?
+  createdAt      DateTime          @default(now())
 
-  patient          PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  patient          PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization     HealthcareOrganization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
   records          MedicalRecord[]
   surgeries        Surgery[]
   hospitalizations Hospitalization[]
@@ -396,6 +431,10 @@ model Allergy {
   reaction    String?
   source      DataSource      @default(PATIENT)
   createdById String?
+  /// Terminología estructurada opcional (Fase 10, p. ej. SNOMED CT). El texto original no se reemplaza.
+  codeSystem  String?
+  code        String?
+  codeDisplay String?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -415,6 +454,10 @@ model Condition {
   notes       String?
   source      DataSource      @default(PATIENT)
   createdById String?
+  /// Terminología estructurada opcional (Fase 10, p. ej. SNOMED CT). El texto original no se reemplaza.
+  codeSystem  String?
+  code        String?
+  codeDisplay String?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
 
@@ -453,11 +496,13 @@ model Medication {
   reason           String?
   /// Documento fuente (receta, informe) del historial del paciente.
   sourceRecordId   String?
+  professionalId   String?
 
-  patient      PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  createdBy    User?          @relation("MedicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
-  institution  Institution?   @relation(fields: [institutionId], references: [id], onDelete: SetNull)
-  sourceRecord MedicalRecord? @relation("MedicationSource", fields: [sourceRecordId], references: [id], onDelete: SetNull)
+  patient      PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  createdBy    User?                   @relation("MedicationCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  institution  Institution?            @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  sourceRecord MedicalRecord?          @relation("MedicationSource", fields: [sourceRecordId], references: [id], onDelete: SetNull)
+  professional HealthcareProfessional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
   reminders    Reminder[]
 
   @@index([patientId])
@@ -473,6 +518,10 @@ model Surgery {
   notes         String?
   source        DataSource @default(PATIENT)
   createdById   String?
+  /// Terminología estructurada opcional (Fase 10, p. ej. SNOMED CT). El texto original no se reemplaza.
+  codeSystem    String?
+  code          String?
+  codeDisplay   String?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -532,6 +581,10 @@ model FamilyHistory {
   notes        String?
   source       DataSource @default(PATIENT)
   createdById  String?
+  /// Terminología estructurada opcional (Fase 10, p. ej. SNOMED CT). El texto original no se reemplaza.
+  codeSystem   String?
+  code         String?
+  codeDisplay  String?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
@@ -560,19 +613,22 @@ model MedicalRecord {
   searchText       String     @default("")
   source           DataSource @default(PATIENT)
   createdById      String?
+  /// Fase 10: profesional estructurado (opcional; `professionalName` se conserva).
+  professionalId   String?
   createdAt        DateTime   @default(now())
   updatedAt        DateTime   @updatedAt
 
-  patient            PatientProfile       @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  category           MedicalCategory      @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  institution        Institution?         @relation(fields: [institutionId], references: [id], onDelete: SetNull)
-  createdBy          User?                @relation("RecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  patient            PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  category           MedicalCategory         @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  institution        Institution?            @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  createdBy          User?                   @relation("RecordCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  professional       HealthcareProfessional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
   files              MedicalFile[]
   /// Presente cuando el registro es un informe médico versionado.
   report             MedicalReport?
   extractions        DocumentExtraction[]
   measurements       MedicalMeasurement[]
-  sourcedMedications Medication[]         @relation("MedicationSource")
+  sourcedMedications Medication[]            @relation("MedicationSource")
   importItems        ImportItem[]
 
   @@index([patientId, occurredOn])
@@ -740,14 +796,17 @@ model MedicalReport {
   licenseNumber       String
   licenseJurisdiction String
   specialty           String
+  /// Fase 10: profesional estructurado del autor (snapshot arriba; esto permite cruzar con el catálogo).
+  professionalId      String?
   currentVersion      Int      @default(1)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
-  record   MedicalRecord          @relation(fields: [recordId], references: [id], onDelete: Restrict)
-  patient  PatientProfile         @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  author   User?                  @relation("ReportAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
-  versions MedicalReportVersion[]
+  record       MedicalRecord           @relation(fields: [recordId], references: [id], onDelete: Restrict)
+  patient      PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  author       User?                   @relation("ReportAuthor", fields: [authorUserId], references: [id], onDelete: SetNull)
+  professional HealthcareProfessional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+  versions     MedicalReportVersion[]
 
   @@index([patientId])
   @@map("medical_reports")
@@ -839,6 +898,18 @@ enum AuditAction {
   EMERGENCY_PROFILE_VIEWED
   // Administración
   DOCTOR_VERIFICATION_DECIDED
+  // Familia, portabilidad e interoperabilidad (Fase 10)
+  PERSON_CREATED
+  CAREGIVER_LINK_REQUESTED
+  CAREGIVER_LINK_VERIFIED
+  CAREGIVER_LINK_ACTIVATED
+  CAREGIVER_LINK_REVOKED
+  ACTIVE_PERSON_CHANGED
+  ACCOUNT_DELETION_REQUESTED
+  ACCOUNT_DELETION_CANCELLED
+  ACCOUNT_DELETED
+  EXTERNAL_DATA_IMPORTED
+  ORGANIZATION_CHANGED
 }
 
 enum AuditOutcome {
@@ -945,6 +1016,8 @@ enum ExtractionMethod {
   OCR
   /// Cargado o corregido a mano.
   MANUAL
+  /// Dato estructurado recibido de un sistema externo (conector, Fase 10). No se "leyó" de un documento.
+  STRUCTURED_IMPORT
 }
 
 enum MeasurementReviewStatus {
@@ -1235,12 +1308,18 @@ model HealthEvent {
   professionalName String?
   institutionId    String?
   notes            String?
+  /// Fase 10: procedencia y profesional estructurado.
+  professionalId   String?
+  source           DataSource      @default(PATIENT)
+  createdById      String?
   createdAt        DateTime        @default(now())
   updatedAt        DateTime        @updatedAt
 
-  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
-  institution Institution?   @relation(fields: [institutionId], references: [id], onDelete: SetNull)
-  reminders   Reminder[]
+  patient      PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  institution  Institution?            @relation(fields: [institutionId], references: [id], onDelete: SetNull)
+  professional HealthcareProfessional? @relation(fields: [professionalId], references: [id], onDelete: SetNull)
+  createdBy    User?                   @relation("HealthEventCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  reminders    Reminder[]
 
   @@index([patientId, date])
   @@map("health_events")
@@ -1399,4 +1478,196 @@ model PersonalMetric {
 
   @@index([patientId, type, measuredAt])
   @@map("personal_metrics")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FASE 10 — Familia, instituciones, portabilidad e interoperabilidad
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum CaregiverRelationship {
+  /// Madre / padre de un menor.
+  PARENT
+  /// Tutor/a o curador/a designado.
+  LEGAL_GUARDIAN
+  /// Hija / hijo que acompaña a un padre o madre mayor.
+  CHILD
+  /// Otra persona de cuidado autorizada.
+  CAREGIVER
+  OTHER
+}
+
+/// PENDING: declarado, sin verificar (sin acceso). VERIFIED: verificado (por un administrador
+/// o por consentimiento del titular), falta que el responsable lo acepte. ACTIVE: en uso.
+/// REVOKED: terminado (se conserva como historia).
+enum CaregiverLinkStatus {
+  PENDING
+  VERIFIED
+  ACTIVE
+  REVOKED
+}
+
+enum LinkVerificationMethod {
+  /// Un administrador revisó la documentación declarada (fuera de la app).
+  ADMIN_REVIEW
+  /// La persona titular, con cuenta propia, lo autorizó ella misma.
+  SUBJECT_CONSENT
+}
+
+/// Vínculo muchos-a-muchos entre una CUENTA y una PERSONA que administra, con permisos.
+/// Nunca `child.parentId`: un menor puede tener varios responsables, cada uno con su estado.
+model CaregiverLink {
+  id                 String                  @id @default(cuid())
+  patientId          String
+  accountUserId      String
+  relationship       CaregiverRelationship
+  status             CaregiverLinkStatus     @default(PENDING)
+  canView            Boolean                 @default(true)
+  canEdit            Boolean                 @default(false)
+  /// Compartir con médicos, enlaces temporales y ficha de emergencia.
+  canShare           Boolean                 @default(false)
+  /// Gestionar otros responsables y exportar los datos de la persona.
+  canManage          Boolean                 @default(false)
+  /// Documentación declarada (p. ej. "Partida de nacimiento"). No se suben archivos acá.
+  evidenceType       String?
+  note               String?
+  requestedById      String?
+  verificationMethod LinkVerificationMethod?
+  verifiedById       String?
+  verifiedAt         DateTime?
+  activatedAt        DateTime?
+  revokedAt          DateTime?
+  revokedById        String?
+  revokeReason       String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  patient    PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  account    User           @relation("CaregiverAccount", fields: [accountUserId], references: [id], onDelete: Cascade)
+  verifiedBy User?          @relation("CaregiverLinkVerifiedBy", fields: [verifiedById], references: [id], onDelete: SetNull)
+
+  @@index([accountUserId, status])
+  @@index([patientId, status])
+  @@index([status, createdAt])
+  @@map("caregiver_links")
+}
+
+enum OrganizationType {
+  HOSPITAL
+  CLINIC
+  LABORATORY
+  DIAGNOSTIC_CENTER
+  MEDICAL_OFFICE
+  PHARMACY
+  OTHER
+}
+
+enum CatalogSource {
+  SEED
+  ADMIN
+  CONNECTOR
+}
+
+/// Catálogo estructurado y compartido de organizaciones de salud (lo mantienen administradores
+/// o, en el futuro, conectores). Las `Institution` de cada paciente pueden vincularse a una.
+model HealthcareOrganization {
+  id             String           @id @default(cuid())
+  name           String
+  normalizedName String
+  type           OrganizationType
+  /// CUIT u otro identificador fiscal.
+  taxId          String?
+  address        String?
+  city           String?
+  province       String?
+  phone          String?
+  website        String?
+  /// Identificadores externos [{ system, value }] (p. ej. REFES, OID FHIR).
+  externalIds    Json?
+  source         CatalogSource    @default(ADMIN)
+  verifiedAt     DateTime?
+  active         Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  institutions       Institution[]
+  professionals      HealthcareProfessional[]
+  externalReferences ExternalReference[]
+
+  @@index([normalizedName])
+  @@map("healthcare_organizations")
+}
+
+enum ProfessionalVerificationStatus {
+  UNVERIFIED
+  /// Verificado manualmente por un administrador (flujo actual de matrículas).
+  VERIFIED_MANUAL
+  /// Reservado: verificación automática contra un registro oficial (futuro).
+  VERIFIED_REGISTRY
+  REJECTED
+}
+
+/// Profesional de salud estructurado (catálogo compartido). Los médicos con cuenta tienen uno
+/// vinculado; en el futuro podrá cargarse desde registros oficiales.
+model HealthcareProfessional {
+  id                 String                         @id @default(cuid())
+  firstName          String
+  lastName           String
+  normalizedName     String
+  licenseNumber      String?
+  jurisdiction       String?
+  specialty          String?
+  organizationId     String?
+  doctorUserId       String?                        @unique
+  verificationStatus ProfessionalVerificationStatus @default(UNVERIFIED)
+  /// "ADMIN" hoy; en el futuro el registro consultado (p. ej. "REFEPS").
+  verificationSource String?
+  verifiedAt         DateTime?
+  /// Última consulta automática a un registro (preparado; sin uso todavía).
+  registryCheckedAt  DateTime?
+  source             CatalogSource                  @default(ADMIN)
+  createdAt          DateTime                       @default(now())
+  updatedAt          DateTime                       @updatedAt
+
+  organization HealthcareOrganization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  doctor       User?                   @relation("ProfessionalAccount", fields: [doctorUserId], references: [id], onDelete: SetNull)
+  records      MedicalRecord[]
+  medications  Medication[]
+  healthEvents HealthEvent[]
+  reports      MedicalReport[]
+
+  @@unique([jurisdiction, licenseNumber])
+  @@index([normalizedName])
+  @@map("healthcare_professionals")
+}
+
+/// Procedencia de un dato importado desde un sistema externo (conectores, Fase 10).
+/// Un mismo dato externo se identifica por (conector, tipo, id externo): reimportar no duplica.
+model ExternalReference {
+  id                  String    @id @default(cuid())
+  patientId           String
+  /// Conector que lo trajo (p. ej. "mock-lab").
+  connectorId         String
+  organizationId      String?
+  /// Entidad de Vitalia creada: "MedicalRecord", "MedicalMeasurement", "Medication"…
+  entityType          String
+  entityId            String
+  externalId          String
+  externalVersion     String?
+  /// Documento fuente dentro de Vitalia (el registro con el archivo original, si lo hay).
+  sourceRecordId      String?
+  /// SHA-256 del contenido recibido (detecta cambios sin cambio de versión).
+  contentHash         String?
+  importedAt          DateTime  @default(now())
+  lastSeenAt          DateTime  @default(now())
+  updatedFromSourceAt DateTime?
+
+  patient      PatientProfile          @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  organization HealthcareOrganization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  /// Una fila por versión importada: cada versión conserva su propio registro y procedencia.
+  @@unique([connectorId, entityType, externalId, externalVersion])
+  @@index([connectorId, entityType, externalId])
+  @@index([patientId])
+  @@index([entityType, entityId])
+  @@map("external_references")
 }

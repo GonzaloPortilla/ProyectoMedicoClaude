@@ -48,9 +48,10 @@ const LOGIN_REASONS: Record<string, string> = {
 type Meta = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
-export async function listActivity(opts: { userId: string; patientId: string | null; filter: ActivityFilter; before?: bigint; take?: number }) {
+export async function listActivity(opts: { userId: string; patientId: string | null; filter: ActivityFilter; before?: bigint; take?: number; subjectOnly?: boolean }) {
   const take = Math.min(opts.take ?? 50, 100);
-  const scope: Prisma.AuditEventWhereInput[] = [{ actorUserId: opts.userId }];
+  // Con una persona a cargo (subjectOnly) se muestra sólo lo que afecta a esa persona.
+  const scope: Prisma.AuditEventWhereInput[] = opts.subjectOnly ? [] : [{ actorUserId: opts.userId }];
   if (opts.patientId) scope.push({ subjectPatientId: opts.patientId });
 
   const filterWhere: Prisma.AuditEventWhereInput =
@@ -90,7 +91,7 @@ export async function listActivity(opts: { userId: string; patientId: string | n
     userIds.length ? db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, firstName: true, lastName: true, doctorProfile: { select: { id: true } } } }) : [],
     recordIds.length ? db.medicalRecord.findMany({ where: { id: { in: recordIds } }, select: { id: true, patientId: true, title: true, occurredOn: true, category: { select: { name: true } } } }) : [],
     db.medicalCategory.findMany({ select: { slug: true, name: true } }),
-    patientIds.length ? db.patientProfile.findMany({ where: { id: { in: patientIds } }, select: { id: true, user: { select: { firstName: true, lastName: true } } } }) : [],
+    patientIds.length ? db.patientProfile.findMany({ where: { id: { in: patientIds } }, select: { id: true, firstName: true, lastName: true } }) : [],
   ]);
 
   const userName = (id: string | null | undefined) => {
@@ -101,7 +102,7 @@ export async function listActivity(opts: { userId: string; patientId: string | n
   const catName = (slug: unknown) => categories.find((c) => c.slug === slug)?.name ?? "otra categoría";
   const patientName = (id: string | null) => {
     const p = patients.find((x) => x.id === id);
-    return p ? `${p.user.firstName} ${p.user.lastName}` : "un paciente";
+    return p ? `${p.firstName} ${p.lastName}` : "un paciente";
   };
 
   /** Descripción del recurso clínico según quién mira. */
@@ -327,7 +328,43 @@ export async function listActivity(opts: { userId: string; patientId: string | n
         text = "Creaste tu cuenta";
         break;
       case "DATA_EXPORTED":
-        text = "Descargaste una copia de tus datos";
+        text = self ? (meta.kind === "dependent" ? `Descargaste la información de ${patientName(e.subjectPatientId)}` : "Descargaste una copia de tus datos") : `${actor} descargó una copia de esta información`;
+        detail = str(meta.format) ? `Formato: ${String(meta.format).toUpperCase()}` : null;
+        break;
+      // ── Fase 10 ──
+      case "PERSON_CREATED":
+        text = self ? `Creaste el perfil de ${patientName(e.subjectPatientId)}` : `${actor} creó este perfil`;
+        break;
+      case "CAREGIVER_LINK_REQUESTED":
+        text = self ? "Solicitaste un vínculo de responsable" : `${actor} solicitó un vínculo de responsable`;
+        detail = meta.status === "VERIFIED" ? "Autorizado por el titular." : "Pendiente de verificación: todavía no da acceso.";
+        break;
+      case "CAREGIVER_LINK_VERIFIED":
+        text = meta.verificationMethod === "SUBJECT_CONSENT" ? "El titular autorizó un vínculo de responsable" : "Administración verificó un vínculo de responsable";
+        break;
+      case "CAREGIVER_LINK_ACTIVATED":
+        text = self ? "Aceptaste ser responsable" : `${actor} aceptó ser responsable`;
+        break;
+      case "CAREGIVER_LINK_REVOKED":
+        text = self ? "Terminaste un vínculo de responsable" : `${actor} terminó un vínculo de responsable`;
+        detail = "Esa cuenta ya no tiene acceso.";
+        break;
+      case "ACTIVE_PERSON_CHANGED":
+        text = meta.kind === "dependent" ? `Cambiaste al perfil de ${patientName(e.subjectPatientId)}` : "Volviste a tu perfil";
+        break;
+      case "ACCOUNT_DELETION_REQUESTED":
+        text = "Pediste eliminar tu cuenta";
+        detail = str(meta.scheduledFor) ? `Se eliminará el ${formatDate(new Date(meta.scheduledFor as string))}. Podés cancelarlo hasta entonces.` : null;
+        break;
+      case "ACCOUNT_DELETION_CANCELLED":
+        text = "Cancelaste la eliminación de tu cuenta";
+        break;
+      case "EXTERNAL_DATA_IMPORTED":
+        text = "Llegó información de un sistema externo";
+        detail = `${meta.connectorId === "mock-lab" ? "Laboratorio simulado" : str(meta.connectorId)} · resultados pendientes de tu revisión`;
+        break;
+      case "ORGANIZATION_CHANGED":
+        text = "Se actualizó el catálogo de instituciones";
         break;
       case "DOCTOR_VERIFICATION_DECIDED":
         text = meta.decision === "VERIFIED" ? "Verificaste la matrícula de un profesional" : "Rechazaste la verificación de un profesional";

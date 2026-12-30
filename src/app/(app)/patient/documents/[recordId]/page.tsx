@@ -19,6 +19,8 @@ import { loadConcepts } from "@/server/documents/concepts-store";
 import { favoriteIds } from "@/server/assistant/favorites";
 import { FavoriteButton } from "@/features/assistant/components/favorite-button";
 import { requirePatient } from "@/server/patient/context";
+import { getRecordProvenance } from "@/server/provenance/service";
+import { ProvenanceCard } from "@/features/provenance/provenance-card";
 import { signedFileUrl } from "@/server/files/urls";
 import { formatBytes } from "@/lib/text";
 import { formatDate } from "@/lib/utils";
@@ -37,7 +39,7 @@ export default async function RecordDetailPage({
   // Filtra por el patientId de la sesión: el registro de otro paciente responde 404.
   const record = await getRecord(patientId, recordId);
   if (!record) notFound();
-  const [analysis, concepts, favorites] = await Promise.all([getReviewData(patientId, record.id), loadConcepts(), favoriteIds(patientId, "RECORD")]);
+  const [analysis, concepts, favorites, provenance] = await Promise.all([getReviewData(patientId, record.id), loadConcepts(), favoriteIds(patientId, "RECORD"), getRecordProvenance(patientId, record.id)]);
   const extraction = analysis?.extraction ?? null;
   const measurements = (analysis?.record.measurements ?? []).filter((m) => m.reviewStatus !== "DISCARDED");
   const pending = measurements.filter((m) => m.reviewStatus === "PENDING").length;
@@ -228,6 +230,8 @@ export default async function RecordDetailPage({
           </form>
         </div>
       ) : null}
+
+      {provenance ? <ProvenanceCard p={provenance} /> : null}
     </>
   );
 }

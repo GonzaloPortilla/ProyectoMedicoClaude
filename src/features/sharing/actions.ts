@@ -26,7 +26,7 @@ function parseLocalDateTime(value: string | null): Date | null {
 }
 
 export const createShareLinkAction = withFormErrors("createShareLinkAction", async (_prev: CreateShareState, formData: FormData): Promise<CreateShareState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) return FORBIDDEN;
   if (!limiters.sensitive.consume(`share:${ctx.user.id}`).allowed) return { status: "error", message: "Creaste muchos accesos seguidos. Esperá unos minutos." };
   const resources = formData.getAll("resources").map(String).map(parseResourceId).filter((r): r is ResourceRef => !!r);
@@ -54,7 +54,7 @@ export const createShareLinkAction = withFormErrors("createShareLinkAction", asy
 });
 
 export async function revokeShareLinkAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) redirect("/login");
   const id = String(formData.get("id") ?? "");
   const ok = await revokeShareLink(ctx.patientId, ctx.user.id, id, await requestContext());
@@ -89,7 +89,7 @@ export async function verifySharePinAction(_prev: PinState, formData: FormData):
 }
 
 export async function emergencyQrAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) redirect("/login");
   const action = formData.get("action");
   if (action !== "enable" && action !== "disable" && action !== "regenerate") redirect("/patient/emergency");

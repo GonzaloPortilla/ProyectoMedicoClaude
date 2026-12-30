@@ -18,7 +18,7 @@ function revalidate() {
 }
 
 export const addHealthEntryAction = withFormErrors("addHealthEntryAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const kind = healthKindSchema.safeParse(formData.get("kind"));
   if (!kind.success) return { status: "error", message: "Tipo de dato no válido." };
@@ -43,7 +43,7 @@ export const addHealthEntryAction = withFormErrors("addHealthEntryAction", async
 });
 
 export async function deleteHealthEntryAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const kind = healthKindSchema.safeParse(formData.get("kind"));
   const id = formData.get("id");
@@ -56,7 +56,7 @@ export async function deleteHealthEntryAction(formData: FormData): Promise<void>
 }
 
 export const saveVitalsAction = withFormErrors("saveVitalsAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const parsed = vitalsSchema.safeParse({
     bloodType: formData.get("bloodType") ?? "",
@@ -71,7 +71,7 @@ export const saveVitalsAction = withFormErrors("saveVitalsAction", async (_prev:
 });
 
 export const saveEmergencySettingsAction = withFormErrors("saveEmergencySettingsAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("share", formData);
   if (!ctx) return FORBIDDEN;
   const keys = ["showIdentity", "showBloodType", "showAllergies", "showConditions", "showMedications", "showEmergencyContacts", "additionalNotes"] as const;
   const parsed = emergencySettingsSchema.safeParse(Object.fromEntries(keys.map((k) => [k, formData.get(k) ?? undefined])));

@@ -13,7 +13,7 @@ const time = new Intl.DateTimeFormat("es-AR", { hour: "2-digit", minute: "2-digi
  * El paciente genera un código de un solo uso para que un médico pueda pedirle acceso.
  * El código en claro sólo existe en este momento: en la base se guarda su hash.
  */
-export function LinkCodeCard({ hasActiveCode, activeUntil }: { hasActiveCode: boolean; activeUntil: string | null }) {
+export function LinkCodeCard({ hasActiveCode, activeUntil, personId }: { hasActiveCode: boolean; activeUntil: string | null; personId: string }) {
   const [pending, start] = useTransition();
   const [code, setCode] = useState<string | null>(null);
   const [expiresAt, setExpiresAt] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export function LinkCodeCard({ hasActiveCode, activeUntil }: { hasActiveCode: bo
 
   const generate = () =>
     start(async () => {
-      const r = await generateLinkCodeAction();
+      const r = await generateLinkCodeAction(personId);
       if (r.error) return setError(r.error);
       setError(null);
       setCode(r.code ?? null);
@@ -34,7 +34,7 @@ export function LinkCodeCard({ hasActiveCode, activeUntil }: { hasActiveCode: bo
 
   const cancel = () =>
     start(async () => {
-      await cancelLinkCodeAction();
+      await cancelLinkCodeAction(personId);
       setCode(null);
       setExpiresAt(null);
       setActive(false);

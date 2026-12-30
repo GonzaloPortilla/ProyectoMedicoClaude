@@ -130,11 +130,82 @@ async function storeFile(body: Buffer): Promise<string | null> {
 }
 
 async function institution(patientId: string, name: string) {
+  const org = await db.healthcareOrganization.findFirst({ where: { normalizedName: normalize(name), active: true }, select: { id: true, type: true } });
   return db.institution.upsert({
     where: { patientId_normalizedName: { patientId, normalizedName: normalize(name) } },
-    create: { patientId, name, normalizedName: normalize(name) },
+    create: { patientId, name, normalizedName: normalize(name), organizationId: org?.id ?? null, type: org?.type ?? null },
     update: {},
   });
+}
+
+// ─── Fase 10: catálogos, familia y profesionales ───────────────────────────
+
+async function seedCatalogs() {
+  const orgs = [
+    { name: "Hospital Central (demo)", type: "HOSPITAL" as const, city: "Ciudad de Buenos Aires", province: "CABA" },
+    { name: "Laboratorio Central (demo)", type: "LABORATORY" as const, city: "Ciudad de Buenos Aires", province: "CABA" },
+    { name: "Centro de Imágenes (demo)", type: "DIAGNOSTIC_CENTER" as const, city: "Ciudad de Buenos Aires", province: "CABA" },
+    { name: "Clínica Demo Córdoba", type: "CLINIC" as const, city: "Córdoba", province: "Córdoba" },
+    { name: "Farmacia del Barrio (demo)", type: "PHARMACY" as const, city: "Ciudad de Buenos Aires", province: "CABA" },
+  ];
+  for (const o of orgs) {
+    const exists = await db.healthcareOrganization.findFirst({ where: { normalizedName: normalize(o.name) } });
+    if (!exists) await db.healthcareOrganization.create({ data: { ...o, normalizedName: normalize(o.name), source: "SEED", verifiedAt: d("2025-05-01") } });
+  }
+  // Fichas estructuradas de los médicos (matrícula, jurisdicción, especialidad).
+  const doctors = await db.user.findMany({ where: { doctorProfile: { isNot: null } }, select: { id: true, firstName: true, lastName: true, doctorProfile: true } });
+  for (const u of doctors) {
+    const dp = u.doctorProfile!;
+    const status = dp.verificationStatus === "VERIFIED" ? ("VERIFIED_MANUAL" as const) : ("UNVERIFIED" as const);
+    await db.healthcareProfessional.upsert({
+      where: { doctorUserId: u.id },
+      update: {},
+      create: { firstName: u.firstName, lastName: u.lastName, normalizedName: normalize(`${u.firstName} ${u.lastName}`), licenseNumber: dp.licenseNumber, jurisdiction: dp.jurisdiction, specialty: dp.specialty, doctorUserId: u.id, verificationStatus: status, verificationSource: status === "VERIFIED_MANUAL" ? "admin_review" : null, verifiedAt: dp.verifiedAt, source: "SEED" },
+    });
+  }
+}
+
+/** Vincula informes, registros y medicación creados por médicos con su ficha estructurada. */
+async function linkProfessionals() {
+  for (const pro of await db.healthcareProfessional.findMany({ where: { doctorUserId: { not: null } }, select: { id: true, doctorUserId: true } })) {
+    await db.medicalReport.updateMany({ where: { authorUserId: pro.doctorUserId, professionalId: null }, data: { professionalId: pro.id } });
+    await db.medicalRecord.updateMany({ where: { createdById: pro.doctorUserId, source: "DOCTOR", professionalId: null }, data: { professionalId: pro.id } });
+    await db.medication.updateMany({ where: { createdById: pro.doctorUserId, source: "DOCTOR", professionalId: null }, data: { professionalId: pro.id } });
+  }
+}
+
+/**
+ * Hijo Demo: persona a cargo de Martín, SIN cuenta propia. Vínculo ACTIVO (verificado por
+ * administración con la partida de nacimiento declarada) y una segunda responsable (Paula)
+ * con el vínculo todavía PENDIENTE: no tiene acceso hasta que se verifique.
+ */
+async function seedFamily(martinId: string, paulaId: string, adminId: string) {
+  if (await db.caregiverLink.findFirst({ where: { accountUserId: martinId } })) return; // idempotente
+  const hijo = await db.patientProfile.create({ data: { firstName: "Hijo", lastName: "Demo", dateOfBirth: d("2016-08-20"), sex: "MALE", province: "AR-C", city: "Palermo", createdByUserId: martinId } });
+  const p = hijo.id;
+  const link = await db.caregiverLink.create({
+    data: { patientId: p, accountUserId: martinId, requestedById: martinId, relationship: "PARENT", status: "ACTIVE", canView: true, canEdit: true, canShare: true, canManage: true, evidenceType: "Partida de nacimiento", verificationMethod: "ADMIN_REVIEW", verifiedById: adminId, verifiedAt: d("2025-05-04"), activatedAt: d("2025-05-04") },
+  });
+  const pending = await db.caregiverLink.create({
+    data: { patientId: p, accountUserId: paulaId, requestedById: martinId, relationship: "PARENT", status: "PENDING", canView: true, canEdit: true, canShare: false, canManage: false, evidenceType: "Partida de nacimiento" },
+  });
+  const meta = { patientId: p, source: "PATIENT" as const, createdById: martinId };
+  await db.healthProfile.create({ data: { patientId: p, bloodType: "A_POS", heightCm: 134, weightKg: 29 } });
+  await db.allergy.create({ data: { ...meta, name: "Amoxicilina", severity: "MODERATE", reaction: "Erupción en la piel" } });
+  await db.condition.create({ data: { ...meta, name: "Asma leve intermitente", status: "ACTIVE", diagnosedOn: d("2021-05-10"), codeSystem: "SNOMED_CT", code: "427679007", codeDisplay: "Mild intermittent asthma" } });
+  await db.medication.create({ data: { ...meta, name: "Salbutamol (aerosol)", activeIngredient: "Salbutamol", dosage: "2 disparos", frequency: "Si tiene falta de aire", status: "ACTIVE", startedOn: d("2021-05-10"), reason: "Asma", professionalName: "Dra. Pediatra Demo" } });
+  await db.vaccination.createMany({ data: [
+    { ...meta, name: "Triple viral (SRP)", dose: "2.ª dosis", administeredOn: d("2021-09-01") },
+    { ...meta, name: "Antigripal", dose: "Anual", administeredOn: d("2026-04-15") },
+  ] });
+  await createDemoRecord(martinId, p, { title: "Control pediátrico anual", date: "2026-08-25", category: "pediatria", specialty: "Pediatría", institution: "Hospital Central (demo)", description: "Crecimiento y desarrollo adecuados para la edad.", file: { name: "control-pediatrico-2026-08-25.pdf", mime: "application/pdf", body: makePdf("Control pediatrico anual", "Fecha: 25/08/2026", [["Peso", "29 kg", "-"], ["Talla", "134 cm", "-"]], "Datos ficticios para demostracion.", "Hospital Central - DEMO", "Paciente: Hijo Demo (dato ficticio)") } });
+  await db.healthEvent.create({ data: { patientId: p, type: "CHECKUP", title: "Control pediátrico", date: d("2027-08-01"), precision: "MONTH", source: "PATIENT", createdById: martinId } });
+  const at = (day: string, time: string) => new Date(`${day}T${time}:00-03:00`);
+  await audit({ action: "PERSON_CREATED", actorType: "PATIENT", actorUserId: martinId, subjectPatientId: p, resourceType: "PATIENT_PROFILE", resourceId: p, createdAt: at("2025-05-03", "18:00") });
+  await audit({ action: "CAREGIVER_LINK_REQUESTED", actorType: "PATIENT", actorUserId: martinId, subjectPatientId: p, resourceType: "CAREGIVER_LINK", resourceId: link.id, createdAt: at("2025-05-03", "18:00"), metadata: { relationship: "PARENT", status: "PENDING" } });
+  await audit({ action: "CAREGIVER_LINK_VERIFIED", actorType: "ADMIN", actorUserId: adminId, subjectPatientId: p, resourceType: "CAREGIVER_LINK", resourceId: link.id, createdAt: at("2025-05-04", "10:00"), metadata: { verificationMethod: "ADMIN_REVIEW" } });
+  await audit({ action: "CAREGIVER_LINK_ACTIVATED", actorType: "PATIENT", actorUserId: martinId, subjectPatientId: p, resourceType: "CAREGIVER_LINK", resourceId: link.id, createdAt: at("2025-05-04", "12:00") });
+  await audit({ action: "CAREGIVER_LINK_REQUESTED", actorType: "PATIENT", actorUserId: martinId, subjectPatientId: p, resourceType: "CAREGIVER_LINK", resourceId: pending.id, createdAt: at("2026-12-20", "19:00"), metadata: { relationship: "PARENT", status: "PENDING", accountUserId: paulaId } });
 }
 
 type DemoRecord = {
@@ -266,7 +337,7 @@ const audit = (e: AuditSeed) => db.auditEvent.create({ data: e });
 
 async function resetEverything() {
   console.info("Reiniciando la demo: se borran todos los datos…");
-  await db.$executeRawUnsafe('TRUNCATE "users" CASCADE');
+  await db.$executeRawUnsafe('TRUNCATE "users", "patient_profiles", "healthcare_organizations" CASCADE');
   await db.$transaction([
     db.$executeRawUnsafe("SELECT set_config('app.audit_maintenance', 'on', true)"),
     db.$executeRawUnsafe('TRUNCATE "audit_events"'),
@@ -285,7 +356,7 @@ async function main() {
   const martin = await account("martin@demo.local", "Martín", "Demo", {
     roles: { create: { role: "PATIENT" } },
     patientProfile: {
-      create: { dateOfBirth: d("1988-04-12"), sex: "MALE", documentId: "00000000", phone: "+54 11 0000-0000", province: "AR-C", city: "Palermo" },
+      create: { firstName: "Martín", lastName: "Demo", dateOfBirth: d("1988-04-12"), sex: "MALE", documentId: "00000000", phone: "+54 11 0000-0000", province: "AR-C", city: "Palermo" },
     },
   });
 
@@ -327,16 +398,28 @@ async function main() {
 
   const carla = await account("carla@demo.local", "Carla", "Demo", {
     roles: { create: { role: "PATIENT" } },
-    patientProfile: { create: { dateOfBirth: d("1979-09-30"), sex: "FEMALE", province: "AR-X", city: "Córdoba" } },
+    patientProfile: { create: { firstName: "Carla", lastName: "Demo", dateOfBirth: d("1979-09-30"), sex: "FEMALE", province: "AR-X", city: "Córdoba" } },
   });
+
+  // Fase 10: otra cuenta de paciente (madre de Hijo Demo, con vínculo PENDIENTE de verificación).
+  const paula = await account("paula@demo.local", "Paula", "Demo", {
+    roles: { create: { role: "PATIENT" } },
+    patientProfile: { create: { firstName: "Paula", lastName: "Demo", dateOfBirth: d("1990-02-14"), sex: "FEMALE", province: "AR-C", city: "Palermo" } },
+  });
+
+  // Fase 10: catálogos globales (instituciones y profesionales). Antes de los registros, para vincularlos.
+  await seedCatalogs();
 
   await seedMartin(martin.id, sofia.id);
   await seedCarla(carla.id, juan.id);
+  await seedFamily(martin.id, paula.id, admin.id);
+  await linkProfessionals();
 
   console.info("Datos de demostración listos. Contraseña de todas las cuentas: SEED_DEMO_PASSWORD");
   console.table([
     { rol: "Paciente", nombre: "Martín Demo", email: "martin@demo.local" },
     { rol: "Paciente", nombre: "Carla Demo", email: "carla@demo.local" },
+    { rol: "Paciente (madre de Hijo Demo, vínculo pendiente)", nombre: "Paula Demo", email: "paula@demo.local" },
     { rol: "Médico · Cardiología", nombre: "Dr. Juan Pérez", email: "juan.perez@demo.local" },
     { rol: "Médica · Clínica médica", nombre: "Dra. Sofía Ramos", email: "sofia.ramos@demo.local" },
     { rol: "Médica (matrícula pendiente)", nombre: "Dra. Laura Gómez", email: "laura.gomez@demo.local" },

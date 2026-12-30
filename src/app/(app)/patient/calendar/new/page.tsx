@@ -7,7 +7,7 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Agregar a la agenda" };
 
 export default async function NewEventPage({ searchParams }: { searchParams: Promise<{ tipo?: string }> }) {
-  await requirePatient();
+  await requirePatient("edit");
   const { tipo } = await searchParams;
   return (
     <>

@@ -150,12 +150,60 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
   - Métricas manuales en tabla aparte; nunca entran a la serie de laboratorio ni al asistente como resultado; médicos e invitados no las ven.
 - **Residual**: los recordatorios dependen de que el worker esté corriendo (un aviso perdido hace más de 6 h no se manda tarde). El email depende del proveedor configurado.
 
+### 4.15 Personas a cargo, responsables y eliminación de cuenta (Fase 10)
+- **Escenario**: alguien se declara padre o tutor de una persona para ver su historia; un corresponsable expulsa a otro; un responsable con permiso de sólo lectura comparte o exporta; dos pestañas con perfiles distintos y un formulario que guarda en el perfil equivocado; un vínculo revocado que sigue abierto en una sesión; un médico o un enlace que «ve» a los hijos del paciente; el administrador lee datos clínicos al verificar; una baja de cuenta que borra informes firmados o la auditoría; una persona a cargo que se queda sin responsable.
+- **Mitigaciones**:
+  - **Cuenta ≠ persona.** `User` (credenciales) y `PatientProfile` (persona) están separados; una persona sin cuenta tiene `userId = null`. Relación muchos-a-muchos por `CaregiverLink` (nunca `child.parentId`).
+  - **Declarar no da acceso.** Estados `PENDING → VERIFIED → ACTIVE → REVOKED`. Sólo `ACTIVE` da acceso. La verificación es por **revisión de administración** (documentación presentada fuera de la app) o por **consentimiento del titular** (si la persona tiene cuenta y es quien invita). Nadie verifica su propio vínculo; rechazar exige motivo. Un `CHECK` en la base impide estados verificados sin método ni fecha, y un índice único parcial impide dos vínculos abiertos para el mismo par cuenta–persona.
+  - **Aceptación explícita**: el responsable acepta («Acepto la responsabilidad») antes de quedar ACTIVO.
+  - **Capacidades** (ver matriz abajo): `view`, `edit`, `share`, `manage`, siempre evaluadas en el servidor (`authorizePatient(cap)` / `requirePatient(cap)`), en cada request y contra la base (no se confía en la sesión ni en el frontend).
+  - **Persona activa por sesión** (`Session.activePatientId`), revalidada en cada request: si el vínculo se revoca, la sesión vuelve sola al perfil propio y se limpia el campo.
+  - **Anti-carga cruzada**: cada formulario lleva la persona que mostraba la pantalla (`__person`, estampado por `PersonFormGuard`). Si en otra pestaña se cambió de perfil, el servidor **rechaza** con «Cambiaste de perfil en otra pestaña…» y no guarda nada (también en la importación masiva, la subida rápida y el código de vinculación). Banner violeta permanente «Estás viendo el perfil de …» y selector «Estás viendo: …» siempre visible.
+  - **Corresponsables**: el titular revoca a cualquiera; cada responsable puede irse; quien gestiona puede quitar vínculos no activos, pero **no** a otro responsable ACTIVO (evita expulsiones).
+  - **Terceros aislados**: médicos, enlaces compartidos, QR de emergencia y asistente trabajan sobre un `patientId` concreto y nunca leen `CaregiverLink` (test estático + e2e: el médico de Martín no ve nada del hijo).
+  - **Administración**: ve la cola de vínculos con nombres, relación y documentación declarada; **ninguna información de salud**.
+  - **Mayoría de edad**: sin transferencia automática a los 18. Se documenta la transferencia de titularidad (ARCHITECTURE.md) preservando la historia y la auditoría.
+  - **Eliminación de cuenta por categorías** (decisiones):
+    1. Solicitud con contraseña y la palabra ELIMINAR → **30 días de gracia** cancelables. En el momento se **cortan los accesos de terceros** a la persona propia (autorizaciones médicas, solicitudes, enlaces, QR); no se restauran al cancelar.
+    2. **Bloqueada** si la cuenta es la única responsable activa de una persona a cargo sin cuenta (primero hay que sumar a otro responsable); la purga se posterga si eso cambia durante la gracia.
+    3. **Purga** (trabajo periódico `privacy.purge-accounts`) por categoría:
+       - información **declarada por la persona** (salud, medicación, métricas, agenda, recordatorios, estudios propios y sus **archivos**, enlaces, códigos, notificaciones) → se **elimina**;
+       - **informes firmados por profesionales** (y su registro, versiones y adjuntos) → se **conservan en custodia** (Ley 26.529, art. 18: conservación de la historia clínica), invisibles en la app, con la identificación mínima sellada;
+       - **auditoría** → se **conserva** (inmutable, sin contenido clínico);
+       - **cuenta** → se **anonimiza** (email, nombre, contraseña, MFA, sesiones) y queda `DELETED`.
+    4. Los administradores no se autoeliminan (requiere otro administrador). Nada se borra en el momento de la solicitud.
+- **Residual**: la verificación de vínculos depende de un proceso humano fuera de la app (no hay validación automática de partidas ni sentencias). La custodia de informes necesita un procedimiento formal de entrega y un plazo de retención definido legalmente.
+
+### 4.16 Portabilidad, instituciones y conectores (Fase 10)
+- **Escenario**: una exportación incluye datos de otra persona o secretos; un ZIP con rutas maliciosas (`../`); un responsable con sólo lectura descarga todo; un conector reasigna datos de una persona a otra o duplica resultados; un dato importado se confirma solo; homónimos de instituciones vinculados mal.
+- **Mitigaciones**:
+  - `POST /api/export` (JSON, PDF, ZIP) exige la capacidad **`manage`** sobre la persona activa (el titular la tiene siempre); audita `DATA_EXPORTED` con formato y si es propia o a cargo. Exporta **sólo** esa persona: sin hashes, tokens, claves de almacenamiento, secretos MFA ni emails de otros responsables (tests).
+  - ZIP propio por streaming: nombres saneados (`safeZipPath`: sin `..`, rutas absolutas ni caracteres de control), duplicados desambiguados, CRC verificado por un lector independiente en los tests; `Cache-Control: no-store`.
+  - Catálogo de instituciones curado por administración: una institución escrita por el paciente se vincula **sólo** si hay una coincidencia exacta y única; con homónimos no se adivina. El texto original nunca se reemplaza.
+  - Profesionales: la ficha estructurada se sincroniza desde la verificación manual (`VERIFIED_MANUAL`); nada se marca como validado automáticamente.
+  - Conectores: **sólo un simulado**, apagado en producción salvo `CONNECTORS_MOCK_ENABLED=true`; un ID externo de otra persona se rechaza; ingesta idempotente y por versión; todo llega **pendiente de revisión** (`STRUCTURED_IMPORT`); auditoría `EXTERNAL_DATA_IMPORTED` sin valores.
+- **Residual**: el PDF de exportación es un resumen legible, no una copia certificada. El FHIR es experimental y sin validar (INTEROPERABILITY.md).
+
+### Matriz de capacidades sobre una persona
+
+| Acción | Titular | Responsable `view` | `edit` | `share` | `manage` | Médico autorizado | Enlace / QR | Administración |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Ver su información | ✅ | ✅ | ✅ | ✅ | ✅ | Sólo lo autorizado | Sólo lo compartido | ❌ |
+| Cargar / editar / revisar estudios | ✅ | ❌ | ✅ | ❌ | ❌ | Informes si se permitió | ❌ | ❌ |
+| Médicos, enlaces, QR de emergencia | ✅ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ | ❌ |
+| Sumar / quitar responsables, exportar | ✅ | ❌ | ❌ | ❌ | ✅ | ❌ | ❌ | ❌ |
+| Asistente y resúmenes | ✅ | ✅ | ✅ | ✅ | ✅ | Dentro de lo autorizado | ❌ | ❌ |
+| Verificar vínculos | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ✅ (sin datos de salud) |
+| Eliminar la cuenta | Su cuenta | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+
+Cualquier capacidad implica `view`. La matriz se aplica en el servidor; la interfaz sólo oculta lo que de todos modos sería rechazado.
+
 ## 5. Auditoría
 
-- **Qué se registra**: inicio de sesión (exitoso, fallido, bloqueado), cierre de sesión, sesiones cerradas, MFA (activación, desactivación, fallos, códigos de recuperación), contraseñas (cambio, pedido y uso de recuperación), verificación de email, registro, cambios de perfil (**nombres de campos, nunca valores**), alta y baja de registros, visualización y descarga de archivos, vistas del médico, códigos de vinculación, solicitudes, aceptaciones (recursos y vencimiento), rechazos, revocaciones, vencimientos, accesos denegados, informes (creación y corrección con versión anterior y nueva), decisiones de administración y exportación de datos. Fase 6: análisis automático de un estudio (método y **cantidad** de resultados, o el código de error), confirmación de datos del estudio, revisión de resultados (conteos de confirmados, descartados y corregidos) y consultas de Evolución por parte de médicos. Fase 7: preguntas al asistente y búsquedas de médicos (tipo, estado, cantidad de fuentes, proveedor y el acceso usado), resúmenes generados o descargados (especialidad, período y secciones), comparaciones y cambios de destacados. **Nunca** se registran valores, nombres de parámetros, texto extraído, ni el texto de las preguntas o respuestas.
+- **Qué se registra**: inicio de sesión (exitoso, fallido, bloqueado), cierre de sesión, sesiones cerradas, MFA (activación, desactivación, fallos, códigos de recuperación), contraseñas (cambio, pedido y uso de recuperación), verificación de email, registro, cambios de perfil (**nombres de campos, nunca valores**), alta y baja de registros, visualización y descarga de archivos, vistas del médico, códigos de vinculación, solicitudes, aceptaciones (recursos y vencimiento), rechazos, revocaciones, vencimientos, accesos denegados, informes (creación y corrección con versión anterior y nueva), decisiones de administración y exportación de datos. Fase 6: análisis automático de un estudio (método y **cantidad** de resultados, o el código de error), confirmación de datos del estudio, revisión de resultados (conteos de confirmados, descartados y corregidos) y consultas de Evolución por parte de médicos. Fase 7: preguntas al asistente y búsquedas de médicos (tipo, estado, cantidad de fuentes, proveedor y el acceso usado), resúmenes generados o descargados (especialidad, período y secciones), comparaciones y cambios de destacados. Fase 10: personas creadas, cada transición de vínculo (solicitado, verificado, aceptado, rechazado, revocado), cambio de perfil activo, solicitud / cancelación / ejecución de una eliminación de cuenta, exportaciones (formato), importaciones de conectores y cambios del catálogo de instituciones. **Nunca** se registran valores, nombres de parámetros, texto extraído, ni el texto de las preguntas o respuestas.
 - **Campos**: actor y tipo de actor, acción, resultado, recurso, paciente afectado, grant, fecha, IP anonimizada, User-Agent truncado, metadatos (lista blanca).
 - **Inmutabilidad**: sin claves foráneas (las cascadas no lo tocan); triggers que rechazan `UPDATE`, `DELETE` y `TRUNCATE`; cadena de hashes SHA-256 calculada por la base bajo un lock (`prevHash` → `hash`). `npm run audit:verify` recorre la cadena y señala filas modificadas, borradas o insertadas fuera de orden.
-- **Visibilidad**: cada usuario ve sólo su actividad, y el paciente, además, todo lo que ocurrió sobre sus datos, en *Configuración → Actividad*.
+- **Visibilidad**: cada usuario ve sólo su actividad, y el paciente, además, todo lo que ocurrió sobre sus datos, en *Configuración → Actividad*. Un responsable, con la persona a cargo activa, ve la actividad **sobre esa persona** (no la actividad personal de los otros responsables).
 
 ## 6. Privacidad
 
@@ -163,7 +211,7 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 - **Privacy by default**: nada es visible para terceros sin una acción explícita; las autorizaciones arrancan en 24 h; las categorías sensibles (Salud mental, Ginecología, Urología) nunca vienen preseleccionadas; no hay buscador de pacientes; la ficha de emergencia no tiene acceso público.
 - **Minimización**: el médico no ve datos de contacto; el log no guarda contenido; la IP se guarda anonimizada; la exportación excluye secretos.
 - **Mínimo privilegio**: el administrador no accede a datos clínicos; los médicos sólo acceden a lo autorizado y por tiempo limitado; sesiones más cortas para roles privilegiados.
-- **Derechos del titular**: ver y editar sus datos (*Configuración*), revisar y revocar accesos (*Mis médicos*), ver la actividad (*Actividad*) y **exportar sus datos** en JSON (*Privacidad*). Pendiente: baja de cuenta autoservicio y exportación de los archivos en ZIP.
+- **Derechos del titular**: ver y editar sus datos (*Configuración*), revisar y revocar accesos (*Mis médicos*), ver la actividad (*Actividad*) **descargar toda su información** en JSON, PDF o ZIP con los originales y un Bundle FHIR experimental (*Privacidad*), y **eliminar su cuenta** con 30 días de gracia y retención por categorías (§4.15). Principio: *tus datos son tuyos*, sin formatos cerrados.
 
 ## 7. Checklist de producción
 
@@ -181,6 +229,9 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 - [ ] Rate limiting distribuido (Redis) si hay más de una instancia.
 - [ ] Antivirus conectado en `src/server/files/scan.ts`.
 - [ ] Monitoreo y alertas: picos de `LOGIN_FAILED`, `ACCESS_DENIED`, descargas masivas.
+- [ ] `CONNECTORS_MOCK_ENABLED` sin definir (el conector simulado sólo para demos).
+- [ ] Procedimiento de verificación de vínculos familiares (documentación aceptada, plazos, quién revisa) y de entrega de informes en custodia tras una baja.
+- [ ] Worker corriendo (`privacy.purge-accounts` cada hora) y alerta si falla.
 - [ ] Revisión legal (Ley 25.326 de Protección de Datos Personales, Ley 26.529 de Derechos del Paciente) antes de cargar datos reales.
 
 ## 8. Pruebas de seguridad
@@ -199,6 +250,9 @@ Para cada riesgo: **escenario → mitigaciones existentes → riesgo residual / 
 - `tests/unit/assistant.test.ts`: interpretación de consultas, límites (no diagnosticar, recetar, dosis, síntomas, suspender), respuestas con fuentes, contexto con referencias opacas y PDF.
 - `tests/integration/between-visits.test.ts` (Fase 9): medicación (estados, fechas, procedencia, documento fuente de otro paciente rechazado por servicio y trigger), recordatorios (idempotencia, avisos perdidos, apagado al cambiar la medicación, preferencias), cola (SKIP LOCKED, deduplicación, reintentos y FALLIDO, trabajos trabados, periódicos únicos), importación con archivos vacíos, inválidos y duplicados y una falla de procesamiento aislada, métricas manuales separadas, notificaciones (deduplicación, email opcional con tope, solicitudes de acceso, vencimientos), agenda y aislamiento entre pacientes en todo.
 - `tests/unit/between-visits.test.ts`: horarios en hora de Argentina, textos sin sugerencias de tratamiento, formato de dosis, estados y orígenes, validación de métricas y esquemas.
+- `tests/integration/family-portability.test.ts` (Fase 10): estados del vínculo (pendiente sin acceso, verificado sin aceptar, activo, revocado con sesión limpia), nadie verifica lo propio, motivo para rechazar, invitaciones por titular / gestor / sin permiso, email inexistente sin revelar cuentas, capacidades, corresponsables, archivos de la persona a cargo, avisos a responsables, catálogo y homónimos, profesionales, conectores (creado / sin cambios / actualizado / versión nueva / ID ajeno), procedencia, exportación aislada (JSON, ZIP válido, FHIR con LOINC) y eliminación (bloqueo por único responsable, contraseña, corte de accesos, cancelación, purga por categorías, idempotencia).
+- `tests/integration/regression-perez-flow.test.ts`: **flujo de regresión obligatorio** (código → solicitud Laboratorio + Cardiología + Medicación → autorización 7 días con informes → sólo lo autorizado → PDF → informe → Actividad → revocación → pérdida inmediata → intento auditado), con una persona a cargo que nunca se filtra.
+- `tests/unit/person-guard.test.ts` y `portability.test.ts`: capacidades declaradas en cada acción, guard montado, terceros sin acceso a vínculos, ZIP válido y rutas saneadas.
 - `tests/unit/security-crypto.test.ts` y `file-sanitize.test.ts`: TOTP con los vectores de la RFC 6238, cifrado, firmas, IP anonimizada, EXIF/GPS.
 
 ## 9. Reporte de vulnerabilidades

@@ -31,6 +31,8 @@ export const updateNameAction = withFormErrors("updateNameAction", async (_prev:
   const fields = (["firstName", "lastName"] as const).filter((k) => before[k] !== parsed.data[k]);
   if (fields.length === 0) return { status: "success", message: "No hubo cambios.", values };
   await db.user.update({ where: { id: session.user.id }, data: parsed.data });
+  // La persona titular lleva el mismo nombre que su cuenta (Fase 10: cuenta ≠ persona).
+  await db.patientProfile.updateMany({ where: { userId: session.user.id }, data: parsed.data });
   await audit(
     { action: "PROFILE_UPDATED", actorType: actorTypeFor(session.user.roles), actorUserId: session.user.id, subjectPatientId: await subjectFor(session.user.id, session.user.roles), resourceType: "USER", resourceId: session.user.id, metadata: { fields } },
     await requestContext(),
@@ -119,4 +121,25 @@ export async function revokeOtherSessionsAction(): Promise<void> {
     );
   }
   revalidatePath("/settings/security");
+}
+
+/** Fase 10: pedir la eliminación de la cuenta (30 días de gracia, cancelable). */
+export const requestAccountDeletionAction = withFormErrors("requestAccountDeletionAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
+  const session = await getCurrentSession();
+  if (!session) return FORBIDDEN;
+  if (!limiters.sensitive.consume(`deletion:${session.user.id}`).allowed) return TOO_MANY;
+  if (str(formData.get("confirm")).trim().toUpperCase() !== "ELIMINAR") return { status: "error", fieldErrors: { confirm: ["Escribí ELIMINAR para confirmar."] } };
+  const { requestAccountDeletion } = await import("@/server/privacy/deletion");
+  const r = await requestAccountDeletion(session.user.id, str(formData.get("password")), await requestContext());
+  if (!r.ok) return { status: "error", ...(r.field ? { fieldErrors: { [r.field]: [r.error] } } : { message: r.error }) };
+  revalidatePath("/settings", "layout");
+  return { status: "success", message: "Solicitud registrada." };
+});
+
+export async function cancelAccountDeletionAction(): Promise<void> {
+  const session = await getCurrentSession();
+  if (!session) return;
+  const { cancelAccountDeletion } = await import("@/server/privacy/deletion");
+  await cancelAccountDeletion(session.user.id, await requestContext());
+  revalidatePath("/settings", "layout");
 }

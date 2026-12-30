@@ -10,7 +10,7 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Compartir con un profesional" };
 
 export default async function NewSharePage() {
-  await requirePatient();
+  await requirePatient("share");
   const categories = await listActiveCategories();
   return (
     <div className="mx-auto max-w-3xl">

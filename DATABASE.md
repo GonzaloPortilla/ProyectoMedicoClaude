@@ -139,6 +139,15 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 
 `AuditEvent`: `seq` (orden total), `action`, `outcome`, `actorType`, `actorUserId`, `subjectPatientId`, `resourceType`, `resourceId`, `grantId`, `ip` (anonimizada), `userAgent`, `metadata` (JSON de lista blanca), `prevHash` y `hash`.
 
+### Fase 10: personas, vínculos, catálogos y referencias externas
+
+- `PatientProfile.userId` pasa a ser **opcional** (persona sin cuenta) y suma `firstName`, `lastName`, `createdByUserId` y `deletedAt`. `Session.activePatientId` guarda la persona activa de cada sesión. `User` suma `deletionRequestedAt`, `deletionScheduledFor`, `deletedAt` y el estado `DELETED`.
+- `CaregiverLink`: `patientId`, `accountUserId`, `relationship` (madre/padre de un menor, tutor/a o curador/a, hija/o de un adulto mayor, cuidador/a, otro), `status` (`PENDING`/`VERIFIED`/`ACTIVE`/`REVOKED`), permisos `canView`/`canEdit`/`canShare`/`canManage`, documentación declarada, método y autor de la verificación, fechas de activación y revocación, motivo.
+- `HealthcareOrganization`: catálogo global (`name`, `normalizedName`, `type`, CUIT, dirección, ciudad, provincia, teléfono, web, `externalIds`, `source`, `active`). `Institution.organizationId` la vincula opcionalmente.
+- `HealthcareProfessional`: `firstName`, `lastName`, `licenseNumber`, `jurisdiction`, `specialty`, `organizationId`, `doctorUserId` (único), `verificationStatus` (`UNVERIFIED`, `VERIFIED_MANUAL`, `REJECTED` y `VERIFIED_REGISTRY`, reservado para validación automática futura). `MedicalRecord.professionalId` y `MedicalReport.professionalId` la referencian (el texto `professionalName` se conserva).
+- `ExternalReference`: `connectorId`, `organizationId`, `entityType`, `entityId`, `externalId`, `externalVersion`, `contentHash`, `sourceRecordId`, `importedAt`, `lastSeenAt`, `updatedFromSourceAt`. Única por conector + tipo + ID externo + versión.
+- `ExtractionMethod` suma `STRUCTURED_IMPORT`. `measurement_concepts.loincCode` recibe candidatos **pendientes de validación**.
+
 ## Protecciones a nivel base de datos
 
 | Objeto | Protección |
@@ -151,6 +160,9 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 | `medications.sourceRecordId`, `import_items.recordId` | Trigger `phase9_same_patient_record`: el documento fuente / registro creado tiene que ser del mismo paciente |
 | `jobs` | Toma de trabajos con `FOR UPDATE SKIP LOCKED`: dos workers nunca procesan el mismo; `dedupeKey` único evita duplicados |
 | `notifications` | Único `(userId, dedupeKey)`: un mismo aviso no se crea dos veces aunque dos workers lo procesen |
+| `caregiver_links` | Índice único parcial `caregiver_links_one_open_per_pair` (un solo vínculo no revocado por cuenta y persona); `CHECK` que exige método y fecha de verificación en `VERIFIED`/`ACTIVE` |
+| `healthcare_professionals` | Único `(jurisdiction, licenseNumber)` y único `doctorUserId` |
+| `external_references` | Único `(connectorId, entityType, externalId, externalVersion)`: reimportar no duplica |
 
 ## Migraciones
 
@@ -165,6 +177,11 @@ Una medición pertenece a un **registro**: su categoría define quién puede ver
 | `…_share_links_emergency_qr` | Accesos compartidos y sus recursos, QR de emergencia, tipo de actor `GUEST` y acciones de auditoría (`SHARE_LINK_*`, `EMERGENCY_QR_CHANGED`, `EMERGENCY_PROFILE_VIEWED`) |
 | `…_assistant_favorites` | Favoritos, triggers de limpieza y acciones de auditoría del asistente (`ASSISTANT_QUERIED`, `CONSULTATION_SUMMARY_GENERATED`, `RECORDS_COMPARED`, `FAVORITE_CHANGED`) |
 | `…_document_processing` | Extracciones, catálogo de conceptos (con datos iniciales), mediciones, hash original de archivos, triggers de inmutabilidad e integridad, nuevas acciones de auditoría |
+| `…_between_visits` (+ `_trigger_fix`) | Fase 9: medicación con estados, recordatorios, notificaciones, cola de trabajos, importaciones, métricas, agenda |
+| `…_family_portability` | Fase 10: persona sin cuenta, nombres en la persona (completados desde la cuenta), persona activa por sesión, vínculos con sus restricciones, catálogo de instituciones y profesionales, referencias externas, campos de baja de cuenta y nuevas acciones de auditoría. **Compatible con los datos existentes**: no borra ni reescribe columnas, sólo agrega y completa |
+| `…_structured_import_method` | Valor `STRUCTURED_IMPORT` del método de extracción |
+| `…_loinc_candidates` | Códigos LOINC candidatos para el catálogo (sólo donde estaban vacíos) |
+| `…_external_reference_versions` | Una referencia externa por versión importada |
 
 Para crear una migración nueva durante el desarrollo:
 
@@ -180,6 +197,8 @@ Si una migración borra datos, revisá el SQL generado antes de aplicarla.
 
 - `npm run db:seed` es idempotente: sólo crea lo que falta.
 - `npm run demo:reset` vacía todas las tablas (incluida la auditoría, con la marca de mantenimiento) y el storage local, y recarga la demo. Se niega a correr en producción.
+
+Fase 10: la demo suma a **Paula Demo** (madre, con vínculo **pendiente** de verificación), a **Hijo Demo** (persona a cargo de Martín, sin cuenta, vínculo activo verificado por administración, con alergia, asma, medicación, vacunas y un control pediátrico con PDF) y un catálogo de cinco instituciones demo con los profesionales de los médicos.
 
 Los archivos demo (PDF de laboratorio, imágenes de ECG y radiografía) se generan por código, sin datos reales (`prisma/demo-documents.ts`). Los PDF de laboratorio de Martín (2023 a 2026) se analizan con el mismo pipeline de la app: sus resultados quedan confirmados para que Evolución muestre datos, salvo el perfil lipídico de abril de 2026, que queda **por revisar** para la demo.
 

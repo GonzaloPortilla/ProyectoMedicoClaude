@@ -30,12 +30,14 @@ export function rangeNote(value: number | null, low: number | null, high: number
 export function methodLabel(method: ExtractionMethod | null | undefined): string {
   if (method === "PDF_TEXT") return "Extraído automáticamente del texto del PDF";
   if (method === "OCR") return "Extraído automáticamente por reconocimiento de texto (OCR)";
+  if (method === "STRUCTURED_IMPORT") return "Recibido estructurado desde un sistema externo";
   return "Cargado a mano";
 }
 
 export function methodShort(method: ExtractionMethod | null | undefined): string {
   if (method === "PDF_TEXT") return "Leído del PDF";
   if (method === "OCR") return "Leído por OCR";
+  if (method === "STRUCTURED_IMPORT") return "Importado";
   return "Cargado a mano";
 }
 

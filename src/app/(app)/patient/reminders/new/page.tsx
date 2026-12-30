@@ -8,7 +8,7 @@ import { requirePatient } from "@/server/patient/context";
 export const metadata: Metadata = { title: "Nuevo recordatorio" };
 
 export default async function NewReminderPage({ searchParams }: { searchParams: Promise<{ medicationId?: string; eventId?: string }> }) {
-  const { patientId } = await requirePatient();
+  const { patientId } = await requirePatient("edit");
   const sp = await searchParams;
   const { medications, events } = await reminderFormOptions(patientId);
   const med = medications.find((m) => m.id === sp.medicationId);

@@ -15,7 +15,7 @@ export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
   if (!origin || !host || new URL(origin).host !== host) return new NextResponse("Origen no permitido", { status: 403 });
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("view");
   if (!ctx) return new NextResponse("No autenticado", { status: 401 });
   if (!limiters.assistant.consume(`summary:${ctx.user.id}`).allowed) return new NextResponse("Demasiadas descargas seguidas. Probá en unos minutos.", { status: 429 });
 

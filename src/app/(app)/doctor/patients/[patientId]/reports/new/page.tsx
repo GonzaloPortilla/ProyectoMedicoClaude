@@ -20,7 +20,7 @@ export default async function NewReportPage({ params }: { params: Promise<{ pati
   if (allowed.size === 0) notFound();
   const [categories, patient] = await Promise.all([
     listActiveCategories(),
-    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { user: { select: { firstName: true, lastName: true } } } }),
+    db.patientProfile.findUniqueOrThrow({ where: { id: patientId }, select: { firstName: true, lastName: true } }),
   ]);
 
   return (
@@ -29,7 +29,7 @@ export default async function NewReportPage({ params }: { params: Promise<{ pati
         eyebrow={
           <span className="inline-flex items-center gap-1">
             <Link href={`/doctor/patients/${patientId}`} className="hover:text-ink">
-              {fullName(patient.user)}
+              {fullName(patient)}
             </Link>
             <ChevronRight className="size-3.5" /> Nuevo informe
           </span>

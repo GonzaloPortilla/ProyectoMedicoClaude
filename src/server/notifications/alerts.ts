@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/server/db";
+import { notificationTargets } from "@/server/persons/access";
 import { DEFAULT_PREFERENCES, notify } from "@/server/notifications/notify";
 
 /**
@@ -18,29 +19,32 @@ function inWords(ms: number) {
 export async function runAccessExpiryAlerts(now: Date = new Date()): Promise<number> {
   const horizon = new Date(now.getTime() + MAX_LEAD_MS);
   const [links, grants] = await Promise.all([
-    db.shareLink.findMany({
-      where: { revokedAt: null, expiresAt: { gt: now, lte: horizon } },
-      select: { id: true, label: true, expiresAt: true, patient: { select: { userId: true, user: { select: { notificationPreference: { select: { accessExpiryLeadMinutes: true } } } } } } },
-    }),
+    db.shareLink.findMany({ where: { revokedAt: null, expiresAt: { gt: now, lte: horizon } }, select: { id: true, label: true, expiresAt: true, patientId: true } }),
     db.accessGrant.findMany({
       where: { status: "ACTIVE", revokedAt: null, expiresAt: { gt: now, lte: horizon } },
-      select: { id: true, expiresAt: true, doctor: { select: { firstName: true, lastName: true } }, patient: { select: { userId: true, user: { select: { notificationPreference: { select: { accessExpiryLeadMinutes: true } } } } } } },
+      select: { id: true, expiresAt: true, patientId: true, doctor: { select: { firstName: true, lastName: true } } },
     }),
   ]);
-  const lead = (p: { user: { notificationPreference: { accessExpiryLeadMinutes: number } | null } }) => (p.user.notificationPreference?.accessExpiryLeadMinutes ?? DEFAULT_PREFERENCES.accessExpiryLeadMinutes) * 60_000;
+  // Avisa al titular o, para una persona a cargo, a quienes pueden gestionar sus accesos.
+  const leadFor = async (userId: string) =>
+    ((await db.notificationPreference.findUnique({ where: { userId }, select: { accessExpiryLeadMinutes: true } }))?.accessExpiryLeadMinutes ?? DEFAULT_PREFERENCES.accessExpiryLeadMinutes) * 60_000;
   let sent = 0;
   for (const l of links) {
     const left = l.expiresAt.getTime() - now.getTime();
-    if (left > lead(l.patient)) continue;
     const name = l.label ? ` «${l.label}»` : "";
-    const n = await notify(l.patient.userId, "access", { type: "ACCESS_EXPIRING", title: `Tu acceso temporal${name} vence ${inWords(left)}.`, href: `/patient/share/${l.id}`, dedupeKey: `share-expiry:${l.id}` }, now);
-    if (n) sent++;
+    for (const userId of await notificationTargets(l.patientId, "share")) {
+      if (left > (await leadFor(userId))) continue;
+      const n = await notify(userId, "access", { type: "ACCESS_EXPIRING", title: `Tu acceso temporal${name} vence ${inWords(left)}.`, href: `/patient/share/${l.id}`, dedupeKey: `share-expiry:${l.id}` }, now);
+      if (n) sent++;
+    }
   }
   for (const g of grants) {
     const left = g.expiresAt!.getTime() - now.getTime();
-    if (left > lead(g.patient)) continue;
-    const n = await notify(g.patient.userId, "access", { type: "ACCESS_EXPIRING", title: `El acceso de ${g.doctor.firstName} ${g.doctor.lastName} a tu información vence ${inWords(left)}.`, href: "/patient/doctors", dedupeKey: `grant-expiry:${g.id}` }, now);
-    if (n) sent++;
+    for (const userId of await notificationTargets(g.patientId, "share")) {
+      if (left > (await leadFor(userId))) continue;
+      const n = await notify(userId, "access", { type: "ACCESS_EXPIRING", title: `El acceso de ${g.doctor.firstName} ${g.doctor.lastName} a tu información vence ${inWords(left)}.`, href: "/patient/doctors", dedupeKey: `grant-expiry:${g.id}` }, now);
+      if (n) sent++;
+    }
   }
   return sent;
 }

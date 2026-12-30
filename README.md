@@ -9,15 +9,18 @@
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, capas, estructura de carpetas, decisiones de diseño |
 | [DATABASE.md](DATABASE.md) | Modelo de datos, relaciones, triggers, migraciones y seed |
 | [SECURITY.md](SECURITY.md) | Modelo de amenazas, controles, auditoría, privacidad, checklist de producción |
+| [INTEROPERABILITY.md](INTEROPERABILITY.md) | Portabilidad, mapeo FHIR R4, LOINC, SNOMED CT, procedencia y conectores |
 | [ROADMAP.md](ROADMAP.md) | Qué incluye el MVP y funcionalidades futuras |
 | [docs/DEMO.md](docs/DEMO.md) | Guion paso a paso para presentar la aplicación |
 
 ## Qué hace
 
 - **Paciente**: guarda su información de salud (alergias, medicación, antecedentes, cirugías, vacunas…), sube estudios en PDF o en imagen —la app **lee el documento** (también fotos y PDF escaneados, con OCR local), propone sus datos y detecta resultados de laboratorio para que los revise—, sigue la **evolución** de sus resultados en el tiempo, **le pregunta a su historial** en lenguaje natural (con fuentes verificables y sin diagnósticos), prepara **resúmenes para una consulta** (ver, imprimir, PDF, compartir), **compara estudios**, marca información **destacada**, ve su historial cronológico, busca en su información, prepara su ficha de emergencia, comparte su información con médicos de forma granular y temporal, y ve quién accedió a qué. **Entre consultas**: registra su **medicación** con estado (actual / finalizada / suspendida / histórica) y origen, configura **recordatorios** (medicación, turnos, estudios, controles) que recuerdan sin indicar nada, recibe **notificaciones** (internas y, si quiere, por email), **importa muchos estudios de una vez**, anota sus **mediciones** (peso, presión, glucemia…) diferenciadas de las de laboratorio y lleva una **agenda** de consultas y próximos controles.
+- **Familia**: una cuenta puede administrar la salud de otras personas —un hijo, una madre mayor, alguien bajo tutela— **sólo** cuando el vínculo fue verificado y el responsable lo aceptó. Varios responsables por persona, cada uno con sus permisos (ver, cargar, compartir, gestionar). Siempre está a la vista **«Estás viendo: …»** y la app rechaza guardar en un perfil distinto del que muestra la pantalla.
+- **Tus datos son tuyos**: **Descargar mi información** en JSON, PDF o ZIP (originales, informes, datos estructurados, metadatos, línea de tiempo, resumen y un Bundle FHIR R4 experimental) y **eliminar la cuenta** con 30 días de gracia, conservando sólo lo que la ley o la seguridad exigen. Cada dato muestra su **procedencia** (quién, cuándo, de dónde, si fue automático y quién lo confirmó), con instituciones y profesionales estructurados.
 - **Profesional sin cuenta**: con un **enlace temporal** (o su QR) que crea el paciente, ve sólo lo compartido, hasta que vence o el paciente lo revoca; opcionalmente protegido con PIN.
 - **Médico** (con matrícula verificada): solicita acceso con un código que le da el paciente, ve **sólo** lo autorizado mientras el acceso esté vigente (también al consultar el historial con el asistente) y crea informes firmados que nunca se reemplazan en silencio.
-- **Administrador**: gestiona cuentas y verifica matrículas, **sin** acceso a información médica.
+- **Administrador**: gestiona cuentas, verifica matrículas y vínculos familiares, y cura el catálogo de instituciones, **sin** acceso a información médica.
 
 ## Requisitos
 
@@ -109,6 +112,7 @@ Abrí http://localhost:3000. Si el puerto está ocupado (por ejemplo, por Postgr
 | `ASSISTANT_PROVIDER` | No | `local` (por defecto, sin servicios externos) o `anthropic` (**experimental**: redacta las respuestas con Claude; ver abajo). |
 | `JOBS_WORKER` | No | `on` (por defecto): el servidor de Next corre el worker de la cola (análisis de estudios, recordatorios, avisos de vencimiento). `off`: no lo corre; usalo con varias instancias y levantá `npm run jobs:work` aparte. |
 | `JOBS_CONCURRENCY` | No | Trabajos en paralelo por worker (por defecto 2; el OCR usa CPU). |
+| `CONNECTORS_MOCK_ENABLED` | No | `true` muestra el **conector simulado** «Laboratorio Demo Central» en *Importar estudios* también en producción (en desarrollo está siempre disponible). Sólo para demos: no hay conectores reales. |
 | `ASSISTANT_EXTERNAL_APPROVED` | Con `anthropic` en producción | Debe ser `true` para usar Claude en producción: declara que la revisión legal y de privacidad está completa. Sin esto, la app no arranca. |
 
 ## Cuentas demo
@@ -119,10 +123,12 @@ Todas usan la contraseña de `SEED_DEMO_PASSWORD` (en `.env.example`: `Demo1234!
 | --- | --- | --- | --- |
 | Paciente | Martín Demo | `martin@demo.local` | Historia completa: alergias, medicación, antecedentes, vacunas, 12 estudios (análisis de laboratorio de 2023 a 2026 ya leídos y confirmados para **Evolución**, y un perfil lipídico **por revisar**). Ningún médico con acceso; un acceso anterior ya vencido. |
 | Paciente | Carla Demo | `carla@demo.local` | Algunos estudios; ya autorizó al Dr. Pérez (Cardiología). |
+| Paciente | Paula Demo | `paula@demo.local` | Madre de **Hijo Demo**: su vínculo está **pendiente de verificación** (lo aprueba administración). |
+| Persona a cargo | Hijo Demo (sin cuenta) | — | Lo administra Martín (vínculo activo, verificado por administración). Alergia, asma, medicación, vacunas y un control pediátrico. Martín lo elige en **«Estás viendo»**. |
 | Médico | Dr. Juan Pérez · Cardiología | `juan.perez@demo.local` | Verificado; atiende a Carla. |
 | Médica | Dra. Sofía Ramos · Clínica médica | `sofia.ramos@demo.local` | Verificada; tuvo acceso a Martín (vencido). |
 | Médica | Dra. Laura Gómez · Pediatría | `laura.gomez@demo.local` | Matrícula pendiente de verificación. |
-| Administrador | Admin Demo | `admin@demo.local` | En producción debe configurar MFA al ingresar. |
+| Administrador | Admin Demo | `admin@demo.local` | En producción debe configurar MFA al ingresar. Tiene el vínculo de Paula en *Vínculos* y el catálogo en *Instituciones*. |
 
 Para volver la demo a su estado inicial antes de una presentación (borra **todos** los datos de la base; sólo desarrollo):
 

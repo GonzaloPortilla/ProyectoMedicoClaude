@@ -62,6 +62,15 @@ const ALLOWED_METADATA_KEYS = new Set([
   "confirmed",
   "discarded",
   "edited",
+  // Fase 10: vínculos (sin nombres), portabilidad, conectores.
+  "relationship",
+  "capabilities",
+  "verificationMethod",
+  "accountUserId",
+  "format",
+  "connectorId",
+  "entityType",
+  "scheduledFor",
 ]);
 
 function sanitizeMetadata(meta: Record<string, unknown> | undefined): Prisma.InputJsonValue | undefined {

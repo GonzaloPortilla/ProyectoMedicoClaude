@@ -41,7 +41,7 @@ const schema = z.object({
 });
 
 export const addMetricAction = withFormErrors("addMetricAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const parsed = schema.safeParse({ type: formData.get("type"), value: formData.get("value") ?? undefined, value2: formData.get("value2") ?? undefined, measuredAt: formData.get("measuredAt"), note: formData.get("note") ?? undefined });
   if (!parsed.success) return { status: "error", fieldErrors: zodFieldErrors(parsed.error), values: safeValues(formData) };
@@ -53,7 +53,7 @@ export const addMetricAction = withFormErrors("addMetricAction", async (_prev: F
 });
 
 export async function deleteMetricAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return;
   const id = formData.get("id");
   if (typeof id !== "string" || id.length > 64) return;

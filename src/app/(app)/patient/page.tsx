@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { DoctorIdentity } from "@/features/access/components/doctor-identity";
 import { formatDateTime, relativeExpiry } from "@/features/access/format";
 import { BLOOD_TYPE_LABELS, SEVERITY_LABELS } from "@/features/health/config";
-import { getOwnPatientProfile, profileCompletion } from "@/features/patient/queries";
+import { getPatientProfileById, profileCompletion } from "@/features/patient/queries";
 import { CategoryIcon } from "@/features/records/components/category-icon";
 import { listActivity } from "@/server/audit/activity";
 import { listGrantsForPatient, listPendingRequestsForPatient } from "@/server/access/requests";
@@ -49,16 +49,16 @@ function Stat({ icon: Icon, label, children }: { icon: typeof Droplet; label: st
 }
 
 export default async function PatientDashboardPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { user, patientId } = await requirePatient();
+  const { user, patientId, person } = await requirePatient();
   await sweepExpiredGrants();
   const [profile, { welcome }, health, records, grants, pending, activity, toReview, highlights] = await Promise.all([
-    getOwnPatientProfile(user.id),
+    getPatientProfileById(patientId),
     searchParams,
     getHealthOverview(patientId),
     listRecords(patientId, { take: 4 }),
     listGrantsForPatient(patientId),
     listPendingRequestsForPatient(patientId),
-    listActivity({ userId: user.id, patientId, filter: "highlights", take: 4 }),
+    listActivity({ userId: user.id, patientId, filter: "highlights", take: 4, subjectOnly: !person.own }),
     db.documentExtraction.findMany({ where: { patientId, status: "READY_FOR_REVIEW" }, orderBy: { createdAt: "desc" }, take: 5, select: { recordId: true } }),
     listHighlights(patientId, 4),
   ]);
@@ -71,8 +71,8 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
     <>
       <PageHeader
         eyebrow={today}
-        title={`${greeting()}, ${user.firstName}`}
-        description={welcome === "1" ? "Tu cuenta está lista. Empezá cargando tu información de salud." : "Tu información de salud, en un solo lugar."}
+        title={person.own ? `${greeting()}, ${user.firstName}` : `Perfil de ${person.firstName} ${person.lastName}`}
+        description={!person.own ? `La información de salud de ${person.firstName}, separada de la tuya.` : welcome === "1" ? "Tu cuenta está lista. Empezá cargando tu información de salud." : "Tu información de salud, en un solo lugar."}
         action={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/patient/documents/new">
@@ -119,7 +119,7 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
         </Link>
       ) : null}
 
-      {completion.percent < 100 ? (
+      {person.own && completion.percent < 100 ? (
         <Link href="/patient/profile" className="mb-6 flex items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3 text-sm text-ink-soft hover:bg-surface">
           <span>
             Completá tus datos de identificación ({completion.done} de {completion.total}) para que tus médicos te identifiquen correctamente.
@@ -131,7 +131,7 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-10">
         <div className="min-w-0 space-y-8">
           <section>
-            <SectionTitle title="Tu salud de un vistazo" href="/patient/health" linkLabel="Mi salud" />
+            <SectionTitle title={person.own ? "Tu salud de un vistazo" : "Su salud de un vistazo"} href="/patient/health" linkLabel="Mi salud" />
             <Card className="grid grid-cols-1 gap-6 p-5 sm:grid-cols-2 sm:p-6">
               <Stat icon={Droplet} label="Grupo sanguíneo">
                 <span className="text-2xl font-semibold tracking-tight">{health.vitals?.bloodType ? BLOOD_TYPE_LABELS[health.vitals.bloodType] : "—"}</span>
@@ -243,7 +243,7 @@ export default async function PatientDashboardPage({ searchParams }: { searchPar
 
         <aside className="min-w-0 space-y-8">
           <section>
-            <SectionTitle title="Quién ve tu información" href="/patient/doctors" linkLabel="Mis médicos" />
+            <SectionTitle title={person.own ? "Quién ve tu información" : `Quién ve la información de ${person.firstName}`} href="/patient/doctors" linkLabel="Mis médicos" />
             <Card className="overflow-hidden">
               {grants.active.length === 0 ? (
                 <EmptyState

@@ -25,7 +25,7 @@ export type DuplicateCheck = { duplicate: { recordId: string; title: string; occ
  * navegador, así el archivo no viaja dos veces. Sólo compara contra SUS archivos.
  */
 export async function checkDuplicateAction(sha256: string): Promise<DuplicateCheck> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit");
   if (!ctx || typeof sha256 !== "string" || !SHA256_RE.test(sha256)) return { duplicate: null };
   const dup = await findDuplicateFile(ctx.patientId, sha256);
   return { duplicate: dup ? { recordId: dup.recordId, title: dup.title, occurredOn: dup.occurredOn.toISOString().slice(0, 10) } : null };
@@ -43,7 +43,7 @@ async function readUpload(formData: FormData) {
  * nombre del archivo) y el análisis corre en segundo plano. El paciente revisa la propuesta.
  */
 export const uploadDocumentAction = withFormErrors("uploadDocumentAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const read = await readUpload(formData);
   if ("error" in read) return { status: "error", fieldErrors: { file: [read.error!] } };
@@ -84,7 +84,7 @@ export const uploadDocumentAction = withFormErrors("uploadDocumentAction", async
 
 /** Paso de revisión: el paciente confirma o corrige los datos propuestos del estudio. */
 export const confirmDocumentDetailsAction = withFormErrors("confirmDocumentDetailsAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const values = safeValues(formData);
   const recordId = formData.get("recordId");
@@ -99,7 +99,7 @@ export const confirmDocumentDetailsAction = withFormErrors("confirmDocumentDetai
 
 /** Confirmar / descartar / restaurar resultados (uno o todos los pendientes). */
 export async function reviewMeasurementsAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) redirect("/login");
   const recordId = formData.get("recordId");
   const to = formData.get("to");
@@ -115,7 +115,7 @@ export async function reviewMeasurementsAction(formData: FormData): Promise<void
 
 /** Corregir un resultado (guardar = confirmar). */
 export const updateMeasurementAction = withFormErrors("updateMeasurementAction", async (_prev: FormState, formData: FormData): Promise<FormState> => {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) return FORBIDDEN;
   const values = safeValues(formData);
   const parsed = measurementEditSchema.safeParse(formObject(formData, ["measurementId", "conceptCode", "valueText", "unit", "refLow", "refHigh"]));
@@ -129,7 +129,7 @@ export const updateMeasurementAction = withFormErrors("updateMeasurementAction",
 
 /** Analizar un estudio anterior o reintentar un análisis que falló. */
 export async function analyzeRecordAction(formData: FormData): Promise<void> {
-  const ctx = await authorizePatient();
+  const ctx = await authorizePatient("edit", formData);
   if (!ctx) redirect("/login");
   const recordId = formData.get("recordId");
   if (typeof recordId !== "string" || recordId.length > 64) redirect("/patient/documents");
